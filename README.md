@@ -3,7 +3,7 @@
 
 **tempocannon is a synchronous dataflow language in Guile Scheme.**
 
-Inspired by Lustre and Esterel, tempocannon implements the synchronous hypothesis: time advances in lockstep with deterministic concurrency. Synchronous languages must have the simplest formal model possible to make formal reasoning tractable. For this reason, tempocannon does not exist apart from the studies. The studies are not documentation; they are the final artifact.
+Inspired by Lustre and Esterel, tempocannon implements the synchronous hypothesis: time advances in lockstep with deterministic concurrency. Synchronous languages must have the simplest formal model possible to make formal reasoning tractable. For this reason, tempocannon is built up through a series of studies. tempocannon does not exist apart from the studies. The studies are not documentation; they are the final artifact.
 
 Lustre is an industrial language for safety critical applications. Lustre is a "synchronous" language: time is ruled by a logical clock. All programs move in lock-step. Each tick of the clock is a complete moment in "The Life of the Entire Program". All computation is assumed to be completed in a single tick of the clock. This is known as the synchronous hypothesis, and, true or not, we pretend everything completes at once.
 
