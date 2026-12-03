@@ -8,7 +8,7 @@ Inspired by Lustre and Esterel, tempocannon implements the synchronous hypothesi
 Lustre is an industrial language for safety critical applications. Lustre is a "synchronous" language: time is ruled by a logical clock. All programs move in lock-step. Each tick of the clock is a complete moment in "The Life of the Entire Program". All computation is assumed to be completed in a single tick of the clock. This is known as the synchronous hypothesis, and, true or not, we pretend everything completes at once.
 
 The composer Conlon Nancarrow wrote music of impossible rhythmic complexity, punching it by hand into player-piano rolls. His signature form was the tempo canon, one pattern in several voices at different tempi.
-tempocannon takes its name from this form. All voices unified: the synchronous hypothesis.
+tempocannon takes its name from this form. All voices unified under one clock: the synchronous hypothesis.
 
 tempocannon, like Lustre, is a dataflow language, but the flow is like a movie: each frame is a single image; each step of the clock is one complete static image. You don't see the flow of movement until you speed the film up and the successive images go by quickly. One can inspect a single moment the way one inspects a frame of film.
 
