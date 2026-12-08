@@ -70,11 +70,17 @@
 ;;; the page into the copies, and swaps the whole store in ONE
 ;;; assignment. the committed state is never half-written.
 ;;;
-;;; one instant of a network:
+;;; one instant of a network.  ONE protocol, run-instant, served at
+;;; every depth: the toplevel and each subnet are both its callers.
+;;; check-identity-token!, the name serves its record
 ;;; NOW-make, seeds the present with the caller's inputs
 ;;; step-nodes, runs the schedule, in the order construction derived
 ;;; collect-data-from-OUT-ports, harvests the boundary's OUT ports
-;;; close: flush-pending!
+;;; remember!/tick/token, queued on the caller's page, never the STORE
+;;;
+;;; the close is NOT part of the protocol: whoever opened the page
+;;; flushes it, and only the toplevel opens one.  one instant, one
+;;; close, at the root.
 ;;;
 ;;; at the boundary, (name . value) pairs go in, keyed by the in-ports,
 ;;; and come back, keyed by the out-ports.  nothing survives to the
@@ -135,14 +141,16 @@
 
 
 ;; --------------------------------------------------------------------------- NOW-get-port-data
+;; path is where the error happened: an unbound name reads the same
+;; at any depth, so the error carries the place
 ;;
-(define (NOW-get-port-data now name)
+(define (NOW-get-port-data now name path)
 
   (let ((pair (NOW-get now name))
         )
     (if pair
         (rest pair)
-        (raise-error 'NOW1 "unbound name" name))
+        (raise-error 'NOW1 "unbound name" (show-path path) name))
     ))
 
 
@@ -175,12 +183,12 @@
 
 ;; ----------------------------------------------------------------------------- read-IN-ports
 ;;
-(define (read-IN-ports ports now)
+(define (read-IN-ports ports now path)
 
   (if (null? ports)
       '()
-      (cons (NOW-get-port-data now (first ports))
-            (read-IN-ports (rest ports) now)))
+      (cons (NOW-get-port-data now (first ports) path)
+            (read-IN-ports (rest ports) now path)))
   )
 
 
@@ -199,8 +207,9 @@
 
 
 ;; ----------------------------------------------------------------------------- step-leaf
+;; a leaf takes no page: nodes never touch history.  machines own it
 ;;
-(define (step-leaf page path node NOW tick)
+(define (step-leaf path node NOW tick)
 
   (let* ((name       (node-name node))
          (in-ports   (node-in-ports node))
@@ -209,7 +218,7 @@
          (node-proc  (node-step node))
          (PREV       (make-PREV path node))  ;; node's past
          (first?     (hash-empty? PREV))
-         (inputs     (read-IN-ports in-ports NOW))
+         (inputs     (read-IN-ports in-ports NOW path))
          (outputs     #f)
          (good-length #f)
          )
@@ -360,13 +369,13 @@
 
 ;; ----------------------------------------------------------------- collect-data-from-OUT-ports
 ;;
-(define (collect-data-from-OUT-ports ports now)
+(define (collect-data-from-OUT-ports ports now path)
 
   (if (null? ports)
       '()
       (cons (cons (first ports)
-		  (NOW-get-port-data now (first ports)))  ;; shared, not copied: THE LAW
-            (collect-data-from-OUT-ports (rest ports) now)) ;; recurse
+		  (NOW-get-port-data now (first ports) path))  ;; shared, not copied: THE LAW
+            (collect-data-from-OUT-ports (rest ports) now path)) ;; recurse
       ))
 
 
@@ -376,7 +385,7 @@
 
   (if (node-net (rest entry))
       (step-subnet page path entry now)
-      (step-leaf page path (rest entry) now tick)
+      (step-leaf path (rest entry) now tick)
       ))
 
 
@@ -397,9 +406,9 @@
 ;; ----------------------------------------------------------------------------- step-network
 ;; this is the public API
 ;;
-;; one instant of a network. the page is opened here and closed
-;; here: every change the whole run makes goes into the page, and
-;; the close commits them in ONE assignment
+;; one instant of a network.  the page is opened and closed by
+;; network-step: every change the whole run makes goes into the page,
+;; and the close commits them in ONE assignment
 ;;
 ;; a step may not run inside a step: one instant, one close.
 ;; a nested step is rejected rather than allowed to commit in
@@ -412,8 +421,6 @@
            (network-name network)))
 
   (let ((path (list (network-name network))))
-
-    (check-identity-token! path network) ;; the name serves its record
 
     (set! stepping? #t)
     (dynamic-wind
@@ -671,30 +678,54 @@
 (define stepping? #f)
 
 
-;; ----------------------------------------------------------------------------- network-step
-;; notice the name reversal: network<->step
-;; this is the interal proc
+;; ----------------------------------------------------------------------------- run-instant
+;; THE PROTOCOL.  one instant of any network, at any depth.
 ;;
-(define (network-step network path inputs)
+;; the machine's side:
+;;   serve the record at `path`: the identity-token checked, the tick
+;;   read once, the derived schedule run once, every effect queued on
+;;   the caller's page.  the STORE is untouched.
+;;
+;; the caller's side:
+;;   - inputs: (name . value) pairs, keyed by the net's OWN in-ports,
+;;     complete, no extras.  the host discharges this duty at run
+;;     time; a parent discharges it at construction.
+;;   - a page: opened by the outermost caller, threaded down.
+;;     possession of the page is the right to queue effects.
+;;
+;; returns: (name . value) pairs, keyed by the net's own out-ports.
+;; the close is NOT part of the protocol: whoever opened the page
+;; flushes it.
+;;
+(define (run-instant page path net inputs)
 
-  (let* ((page  (open-page))          ;; this step's page
-         (tick   (instance-tick path))  ;; the instant, read once
-         (NOW    #f)
-         (final  #f)
-         (output #f)
+  (check-identity-token! path net)              ;; the name serves its record
+
+  (let* ((tick   (instance-tick path))          ;; the instant, read once
+         (NOW    (NOW-make (network-in-ports net) inputs))
+         (final  (step-nodes page path (network-nodes net) NOW tick))
+         (output (collect-data-from-OUT-ports (network-out-ports net) final path))
          )
-
-    (set! NOW    (NOW-make (network-in-ports network) inputs))
-    (set! final  (step-nodes page
-                             path
-                             (network-nodes network)
-                             NOW
-                             tick))
-    (set! output (collect-data-from-OUT-ports (network-out-ports network) final))
 
     (remember! page path final)
     (set-instance-tick! page path (+ 1 tick))
-    (set-page-identity-token! page path (network-identity-token network))
+    (set-page-identity-token! page path (network-identity-token net))
+
+    output
+    ))
+
+
+;; ----------------------------------------------------------------------------- network-step
+;; notice the name reversal: network<->step
+;; the toplevel caller: opens the page, serves the ONE protocol to the
+;; network at its own address, and closes.  this is the only place a
+;; page is opened or flushed
+;;
+(define (network-step network path inputs)
+
+  (let* ((page   (open-page))              ;; this step's page
+         (output (run-instant page path network inputs))
+         )
 
     ;; close: commit only after the whole step has succeeded
     (flush-pending! page)
@@ -833,7 +864,11 @@
 
 
 ;; ----------------------------------------------------------------------------- step-subnet
-;; the child runs one instant of its own, at its own address
+;; the child runs one instant of its own, at its own address.
+;; a subnet is an alias adapter and nothing more: it translates the
+;; parent's aliases into the child's own names on the way in, and the
+;; child's own names back into aliases on the way out.  the machine
+;; never sees an alias.
 ;;
 (define (step-subnet page path entry NOW)
 
@@ -841,27 +876,15 @@
          (net        (node-net sub))
          (ins        (network-in-ports net))
          (outs       (network-out-ports net))
-         (values     (read-IN-ports (node-in-ports sub) NOW))
+         (values     (read-IN-ports (node-in-ports sub) NOW path))
          (inputs     (map cons ins values))
          (child-path (append path (list (first entry))))   ;; the address, derived
+         (output     (run-instant page child-path net inputs))
          )
 
-    (check-identity-token! child-path net)
-
-    (let* ((sub-tick (instance-tick child-path))   ;; the child's own instant
-           (final    (step-nodes page
-                                 child-path
-                                 (network-nodes net)
-                                 (NOW-make ins inputs)
-                                 sub-tick))
-	   )
-      (remember! page child-path final)
-      (set-instance-tick! page child-path (+ 1 sub-tick))
-      (set-page-identity-token! page child-path (network-identity-token net))
-
-      (write-to-OUT-ports (node-out-ports sub)
-                          (read-IN-ports outs final)
-                          NOW))
+    (write-to-OUT-ports (node-out-ports sub)
+                        (map rest output)
+                        NOW)
     ))
 
 
@@ -887,7 +910,7 @@
 ;; SUBNET2 subnet               an alias appears more than once in one subnet's ports
 ;; SUBNET3 subnet               an alias is not a symbol
 ;; NOW0    NOW-make             a declared IN port has no input
-;; NOW1    now-get-port-data    unbound name
+;; NOW1    now-get-port-data    unbound name, at a path
 ;; NOW2    NOW-make             an input no IN port declares, or given twice
 ;; STORE1  get-previous         port-direction must be 'IN or 'OUT
 ;; STORE2  get-previous         bad port: undeclared, or read before any past

@@ -67,7 +67,7 @@
 ;;;
 ;;; the page belongs to the STEP, not to the program: step-network
 ;;; opens it, every change the step makes is queued in it, and nowhere
-;;; else.
+;;; else.  the page never leaves the proc that opened it.
 ;;;
 ;;; CLOSE.  while the instant runs, nothing writes to the STORE.
 ;;; once the run is complete, the close copies the committed hashes,
@@ -181,8 +181,10 @@
       ))
 
 ;; ----------------------------------------------------------------------------- step-leaf
+;; a leaf takes no page: nodes never touch history.  the page stays
+;; with the step that opened it
 ;;
-(define (step-leaf page path node now tick)
+(define (step-leaf path node now tick)
 
   (let* ((name       (node-name node))
          (in-ports   (node-in-ports node))
@@ -354,22 +356,21 @@
 
 ;; ----------------------------------------------------------------------------- step-node
 ;;
-(define (step-node page path entry now tick)
+(define (step-node path entry now tick)
 
-  (step-leaf page path (rest entry) now tick)
+  (step-leaf path (rest entry) now tick)
   )
 
 
 ;; ----------------------------------------------------------------------------- step-nodes
 ;;
-(define (step-nodes page path entries now tick)
+(define (step-nodes path entries now tick)
 
   (if (null? entries)
       now
-      (step-nodes page
-                  path
+      (step-nodes path
                   (rest entries)
-                  (step-node page path (first entries) now tick)
+                  (step-node path (first entries) now tick)
                   tick)
       ))
 
@@ -655,8 +656,7 @@
          )
 
     (set! NOW    (NOW-make (network-in-ports network) inputs))
-    (set! final  (step-nodes page
-                             path
+    (set! final  (step-nodes path
                              (network-nodes network)
                              NOW
                              tick))
