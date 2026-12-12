@@ -1,8 +1,8 @@
 ;;;
 ;;;   ~|~ [- |\/| |^ () ( /\ |\| |\| () |\|
 ;;;
-;;;   tempocannon
-;;;   copyright (C) 2026 j.bonthron
+;;; tempocannon
+;;; copyright (C) 2026 j.bonthron
 ;;;
 ;;; this file is part of tempocannon
 ;;;
@@ -24,8 +24,8 @@
 ;;; a network has a name, boundary ports, nodes, and wiring.
 ;;;
 ;;; connections use names: when one port writes a name and other ports
-;;; read it, that name is a wire.  the wiring is built once and kept;
-;;; in Study No. 2 it does not determine the run order: nodes run in the
+;;; read it, that name is a wire. wiring is built once.
+;;; it does not determine the run order: nodes run in the
 ;;; order in which they appear.
 ;;;
 ;;; a port is a name
@@ -36,7 +36,7 @@
 ;;;
 ;;; one instant of a network:
 ;;; NOW-make, seeds the present with the caller's inputs
-;;; step-nodes, runs the entries, in the order in which they appear
+;;; step-nodes, runs the nodes, in the order in which they appear
 ;;; collect-data-from-OUT-ports, harvests the boundary's OUT ports
 ;;;
 ;;; at the boundary, (name . value) pairs go in, keyed by the in-ports,
@@ -47,9 +47,8 @@
 ;;; as nodes write their out-ports; built fresh each instant, nothing
 ;;; survives to the next instant
 ;;;
-;;; entries: the record keeps its nodes as entries, (index . node): the
-;;; index is the node's place in the order in which they appear; the run
-;;; steps the entries, and every entry is its own thing
+;;; a network keeps its nodes in run-order (index . node): the
+;;; index is the node's place in the order in which they appear
 ;;;
 
 (use-modules (srfi srfi-1)
@@ -155,8 +154,8 @@
 
 ;; ----------------------------------------------------------------------------- step-leaf
 ;;
-(define (step-leaf pages path node now tick)
-
+(define (step-leaf path node now tick)
+    
   (let* ((name       (node-name node))
          (in-ports   (node-in-ports node))
          (out-ports  (node-out-ports node))
@@ -228,7 +227,7 @@
 
 
 ;; ----------------------------------------------------------------------------- wire-add-writer
-;; a wire holds ONE writer.
+;; a wire holds ONE writer
 ;;
 (define (wire-add-writer wires name new-writer)
 
@@ -288,7 +287,7 @@
   (name      network-name)           ;; sym
   (in-ports  network-in-ports)       ;; (sym ...)
   (out-ports network-out-ports)      ;; (sym ...)
-  (nodes     network-nodes)          ;; ((i . node) ...) the entries, declared order
+  (nodes     network-nodes)          ;; ((i . node) ...)  declared order
   (wires     network-wires))         ;; hash name -> <wire>
 
 
@@ -300,7 +299,7 @@
 
   (let* ((wires (build-wires in-ports out-ports nodes))
 	 (nums  (iota (length nodes)))
-	 (entries (map (lambda (n node)
+	 (run-order (map (lambda (n node)
 			(cons n node)
 			) nums 
 			  nodes))
@@ -308,7 +307,7 @@
     (network-make-network name
 			  in-ports
 			  out-ports
-			  entries
+			  run-order
 			  wires)
     )) 
 
@@ -326,24 +325,20 @@
 
 
 ;; ----------------------------------------------------------------------------- step-node
-;; Study No. 2: steps one entry, (index . node)
 ;;
-(define (step-node pages path entry NOW tick)
-
-  (step-leaf pages path (rest entry) NOW tick)
+(define (step-node path node now tick)
+  (step-leaf path node now tick)
   )
 
 
 ;; ----------------------------------------------------------------------------- step-nodes
 ;;
-(define (step-nodes pages path entries now tick)
-
-  (if (null? entries)
+(define (step-nodes path run-order now tick)
+  (if (null? run-order)
       now
-      (step-nodes pages
-                  path
-                  (rest entries)
-                  (step-node pages path (first entries) now tick)
+      (step-nodes path
+                  (rest run-order)
+                  (step-node path (rest (first run-order)) now tick)
                   tick)
       ))
 
@@ -352,15 +347,13 @@
 ;;
 (define (step-network network inputs #:key (tick 0))
 
-  (let* ((pages  #f) 
-         (path   #f) 
+  (let* ((path   #f) 
          (NOW    #f)
          (final  #f)
          (output #f)
          )
     (set! NOW    (NOW-make (network-in-ports network) inputs))
-    (set! final  (step-nodes pages
-                             path
+    (set! final  (step-nodes path
                              (network-nodes network)
                              NOW
                              tick))
@@ -377,14 +370,14 @@
 ;; NODE1   node-make          node has no ports
 ;; NODE2   step-leaf          node returned the wrong number of outputs
 ;; NODE3   node-make          a port name appears more than once in one node's ports
-;; NOW0    NOW-make             a declared IN port has no input
-;; NOW1    NOW-get-port-data    unbound name
-;; NOW2    NOW-make             an input no IN port declares, or given twice
-;; NET0    network-make         bad network-make: a #f name or port list,
-;;                              a non-symbol name or port name, or a nodes
-;;                              list holding something that is not a node
-;; NET1    check-double-writers a wire has two writers
-;; NET5    check-boundary-ports the boundary repeats an IN port or an OUT port
+;; NOW0    NOW-make           a declared IN port has no input
+;; NOW1    NOW-get-port-data  unbound name
+;; NOW2    NOW-make           an input no IN port declares, or given twice
+;; NET0    network-make       bad network-make: a #f name or port list,
+;;                            a non-symbol name or port name, or a nodes
+;;                            list holding something that is not a node
+;; NET1    check-double-writers  a wire has two writers
+;; NET5    check-boundary-ports  the boundary repeats an IN port or an OUT port
 ;;
 
 ;; ----------------------------------------------------------------------------- raise-error

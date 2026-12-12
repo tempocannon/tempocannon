@@ -6,13 +6,13 @@
 
 Lustre is an industrial language for safety-critical applications. Lustre is a "synchronous" language: time is ruled by a logical clock. All programs move in lockstep. Each tick of the clock is a complete moment in the life of the entire program. All computation is assumed to be completed in a single tick of the clock. This is known as the synchronous hypothesis, and, true or not, we pretend everything completes at once. Inspired by Lustre and Esterel, tempocannon implements the synchronous hypothesis: time advances in lockstep with deterministic concurrency.
 
-Synchronous languages must have the simplest formal model possible to make formal reasoning tractable. For this reason, tempocannon does not exist apart from the studies. The studies are not documentation; they are the final artifact.
+Synchronous languages must have a model that makes formal reasoning tractable. For this reason, tempocannon does not exist apart from the studies. The studies are not documentation; they are the final artifact.
 
 The composer Conlon Nancarrow wrote music of impossible rhythmic complexity, punching it by hand into player-piano rolls. His signature form was the tempo canon, one pattern in several voices at different tempi. tempocannon takes its name from this form. All voices under one clock: the synchronous hypothesis.
 
-tempocannon, like Lustre, is a dataflow language, but the flow is like a movie: each frame is a single image; each step of the clock is one complete static image. You don't see the flow of movement until you speed the film up and the successive images go by quickly. One can inspect a single moment the way one inspects a frame of film.
+tempocannon, like Lustre, is a dataflow language. The flow is like a movie: each frame is a single image. You don't see movement until you speed the film up and the successive images go by quickly. One can inspect a single moment in Lustre the way one inspects a single frame of film.
 
-Because Lustre is "instantaneous" and "all at once", it is like electricity propagating across a circuit. Indeed, Lustre is, ultimately, compiled down to a circuit diagram! And so it can be burned into firmware.
+To switch analogies, because Lustre is "instantaneous" and "all at once", it is like electricity propagating across a circuit. Indeed, Lustre is, ultimately, compiled down to a circuit diagram! And so it can be burned into firmware.
 
 tempocannon is not Lustre.  
 tempocannon is Scheme. It is not compiled. It is not type checked.
@@ -23,18 +23,14 @@ Please do not use tempocannon for safety-critical applications. :)
 
 tempocannon is built up study by study. Each study adds one idea to the previous.
 tempocannon is not any one file, but the entire collection of artifacts.
-
-The overview, the questions and the glossary below describe the finished language; each study section describes only that study: what it adds, and what it does not have yet.
-
-Trust No One.
-Inspect each study and apply yourself to reason about it.
+Trust No One: inspect each study and apply yourself to reason about it.
 
 --
 
 Nodes
 
 The basic unit of computation is a "node" that transforms input into output.
-A node is a function, but unlike an ordinary function, its connection to the world is part of its definition: it declares what it takes in and what it puts out.
+A node is a function, but unlike an ordinary function, its connection to the world becomes a part of its definition.
 
 Nodes connect by sharing names. Collectively, all nodes connected together form a network. And a network, placed inside another network, is itself a node, held in a subnet.
 
@@ -58,19 +54,19 @@ The STORE is the program's one mutable root: the last value each wire carried.
 
 * In what order are the nodes run?
 
-Semantically, it doesn't matter. And you don't care. Everything happens all at once, in one tick of the clock: that is Lustre's synchronous hypothesis.
+Semantically, it doesn't matter. And you don't care. Everything happens all at once, in one tick of the clock: that is the synchronous hypothesis.
 
 
 * What if one node depends on another node?
 
-That's fine. We don't need to care about what order the nodes are run. Yes, some nodes will depend on the output of other nodes. So they must be sorted: the work is ordered so that every node runs only after everything it reads has been produced. This is a topological sort known as the Wrath of Kahn algorithm.
+That's fine. We don't need to care about the order in which the nodes are run. True, some nodes will depend on the output of other nodes. So they must be SORTED: the nodes are ordered such that every node runs only after its inputs has been produced. This is a topological sort known as Kahn's algorithm.
 
-A topological sort is a graph traversal in which each node is visited only after all its dependencies are visited. A topological ordering is possible if and only if the graph has no directed cycles, that is, it is a directed acyclic graph, DAG.
+A topological sort is a graph traversal in which each node is visited only after all its dependencies are visited. A topological ordering is possible IF AND ONLY IF the graph has no directed cycles, that is, it is a directed acyclic graph, DAG.
 
 
 * What if there is a loop?
 
-Not allowed. Loop means circular wiring: A waits on B while B waits on A, all in the same instant. Construction rejects it: you get no network. A topological ordering exists only if the graph has no directed cycles. DAG.
+Nope. Not allowed. Loop means circular wiring: A waits on B while B waits on A, all in the same instant. Construction rejects it. A topological ordering exists only if the graph has no directed cycles.
 
 
 * Can a node read its own past output?
@@ -82,7 +78,7 @@ Yes! That is how a counter exists. The counter's body is:
 It reads what it wrote last instant, from the STORE, not from NOW.
 Nothing waits on anything in this instant, so the wiring sees no cycle.
 The construction rejects a cycle in the wiring; the past is not part of the wiring, so...
-a loop through the past is not a loop at all!
+a loop through the past is not a loop at all.
 
 
 * Is every node handed its whole past?
@@ -92,17 +88,13 @@ Yes! And more than that. It receives the last value of every wire it touches: it
 
 * That's convenient!
 
-Yes, but there is a cost.
-
-This code remembers the last value of every wire, whether anyone looks or not, one instant deep. What the STORE holds never changes. Indeed, a node is a procedure; the evaluator can't look inside it. So the past is not something a node asks for; it is something handed to it, complete, every tick. That is why it feels free.
+Yes, but there is a cost. This code remembers the last value of every wire, whether anyone looks or not, one instant deep. What the STORE holds never changes. Indeed, a node is a procedure; the evaluator can't look inside it. The past is not something a node asks for; it is something handed to it, complete, every tick. That is why it feels free.
 
 By contrast, Lustre is a compiled language, and it reaches the past through an operator built into the language: "PRE"
 ```
     count = 0 -> PRE (count + 1)
 ```
-"PRE" means "the previous value of". "->" seeds the first instant. You can refer to the past anywhere you want, but you must use "PRE", every time, in the text.
-
-That visibility is what makes causality provable. Lustre's compiler proves, syntactically, that every dependency cycle is cut by a delay: a cycle is legal exactly when it contains a "PRE". The proof is only possible because the delay is visible in the text.
+You can refer to the past anywhere you want, but you must use "PRE", every time, in the text. That visibility is what makes causality provable. Lustre's compiler proves, syntactically, that every dependency cycle is cut by a delay: a cycle is legal exactly when it contains a "PRE". The proof is only possible because the delay is visible in the text.
 
 Our code has no text to point at. The past arrives whole, through a procedure that does not show its insides. You cannot prove a cycle safe by reading, so the construction rejects every cycle in the wiring instead. The safety is architectural: any wiring cycle is rejected outright at construction, and the past is not part of the wiring at all.
 
@@ -112,38 +104,31 @@ Our code has no text to point at. The past arrives whole, through a procedure th
 NOW holds the values of every wire in a single instant, one tick.
 It's just a hash of named values, (name . value) pairs.
 
-At the start it's empty.
-Then it is seeded with the caller's inputs.
+At the start it's empty. Then it is seeded with the caller's inputs. Then it is destroyed. Built fresh each instant; nothing survives to the next instant.
 
-The step's last act: harvest the boundary's OUT ports — the wires that reach the boundary — and pass their values to the caller.
-
-Finally, NOW is destroyed. Built fresh each instant; nothing survives to the next instant.
-
-What survives is the STORE: before NOW dies, every wire records what it carried, in the slots of the instance that holds it. Next instant, the nodes can read their past from the STORE, not from NOW.
-
-At one level, that recording is the last thing the step does. At depth, it is queued in the page, and the page is committed at the root's close, once, for the whole step. Nothing reads the page; the STORE is the only memory a node can see.
+What survives is the STORE: before NOW dies, every wire records what it carried. Next instant, the nodes can read their past from the STORE, not from NOW.
 
 
 * What is the STORE?
 
-The STORE is the program's one mutable root. It holds three hashes, keyed by path; INSTANCES and TICKS in Study No. 3, IDENTITY-TOKENS in Study No. 4.
+The STORE is the program's mutable root. It holds three hashes, keyed by path; INSTANCES, TICKS, and IDENTITY-TOKENS.
 
-    INSTANCES       path -> (name -> value)   one instance's slots: the last value each wire carried
-    TICKS           path -> count             one instance's clock
-    IDENTITY-TOKENS path -> identity-token    the record each instance was issued against
+    INSTANCES        path -> (name -> value)   the last value each wire carried  
+    TICKS            path -> count             one instance's clock  
+    IDENTITY-TOKENS  path -> identity-token    the record each instance was issued against  
 
 While the instant runs, nothing writes to the STORE. The instant writes nowhere but its page. Every change is queued there, and nowhere else. Once the network run is complete, the close copies the committed hashes, merges the page into the copies, and swaps the whole STORE in ONE assignment.
 
 If the step fails, the committed hashes are untouched, and the page dies with the step. The old STORE is whole forever: a value, diffable, serializable.
 
 
-* Where does the clock live? (what is a tick?)
+* What is the clock?
 
 Understand, this clock is just a counter: an integer that begins at zero and counts up. An instance with nothing in the STORE is at instant zero.
 
-Each instance counts its own instants. A parent's instant and a child's instant are two counters. The parent's tick is not the child's business. And they cannot drift apart: the close commits every slot, every tick and every identity-token together, or nothing; so one tree is one clock, though no clock runs it.
+Each instance has its own counter. A parent's instant and a child's instant are two counters. The parent's tick is not the child's business. And they cannot drift apart: the close commits every slot, every tick and every identity-token together, or nothing; so one tree is one clock, though no clock runs it.
 
-And understand this: the machinery NEVER needs it! 'first?' asks the STORE whether there is a past; it never asks the clock. Nothing in the wiring reads the instant. It is included for practical reasons; it is the first thing an author will want: a simple ordinary counter.
+And understand this: the machinery NEVER needs it! 'first?' asks the STORE whether there is a past; it never asks the clock. Nothing in the wiring reads the instant. It is included for practical reasons; it is the first thing anyone will want: a simple ordinary counter.
 
 ---
 
@@ -174,7 +159,7 @@ A subtlety
 
 A node's procedure is opaque: whether the body consults NOW or PREV is decided at run time. By contrast, Lustre is compiled. The compiler can see every "PRE" textually. Our scheduler must reason from the wiring alone: every declared IN port is read from NOW before the body runs.
 
-The consequence: a wiring cycle cannot be broken by a delay, whatever the bodies do.
+The consequence: a wiring cycle cannot be broken by a delay.
 
 ---
 
@@ -188,7 +173,7 @@ In Study No. 1, there is just a node. No network. No wiring. No stored state. A 
 
 A node is a function of (inputs prev first? tick)
 
-In Study No. 1 there is no past and no clock; 'first?' and 'prev' are not used. They anticipate future studies.
+In Study No. 1 there is no past and no clock; ('first?' and 'prev' are not used. They anticipate future studies.)
 
 A node receives this instant's input values, in the order its IN ports were declared. It receives values, not port names: the caller supplies the values. It returns this instant's output values, in declaration order. The port names are part of the node's declaration, but in Study No. 1, the caller must keep track of which values go with which ports.
 
@@ -199,7 +184,7 @@ Stepping one node, by hand:
 (define doubled (step-node double NOW 0))
 doubled => 6
 
-NOW-make seeds NOW with the caller's inputs, and the seeding is checked: every declared IN port must find its input, an input no IN port declares is rejected, and so is one input given twice. step-node runs the procedure against an empty past and writes the outputs back into NOW. There is no STORE yet: the past is a later study's business.
+NOW-make seeds NOW with the caller's inputs, and the seeding is checked: every declared IN port must find its input, an input no IN port declares is rejected, and so is one input given twice. step-node runs the procedure against an empty past and writes the outputs back into NOW. 
 
 A port is a name.
 Time is an argument.
@@ -214,6 +199,8 @@ Wire nodes together. A network has a name, boundary ports, nodes, and wiring.
 Connections use names. When one port writes a name and other ports read it, that name is a "wire". The network's wiring is built once and kept.
 
 The wiring describes the connections, but in Study No. 2 it does not determine the run order: nodes run in the order in which they appear. A network that puts a reader before its writer will fail. Inside the network, each node still receives its values in its ports' declaration order.
+
+A network keeps its nodes as a list of entries (index . node): the index is the node's place in the order in which they appear. 
 
 NOW is built fresh each instant; nothing survives to the next instant.
 

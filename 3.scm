@@ -1,8 +1,8 @@
 ;;;
-;;;   ~|~ [- |\/| |^ () ( /\ |\| |\| () |\|
+;;;  ~|~ [- |\/| |^ () ( /\ |\| |\| () |\|
 ;;;
-;;;   tempocannon
-;;;   copyright (C) 2026 j.bonthron
+;;; tempocannon
+;;; copyright (C) 2026 j.bonthron
 ;;;
 ;;; this file is part of tempocannon
 ;;;
@@ -23,65 +23,48 @@
 ;;; the store: what survives the instant.  every instance has its own
 ;;; slots and its own clock; a node reads its own past through prev.
 ;;;
-;;; in Lustre: y = PRE x holds x's value LAST instant; a -> b is a at
-;;; the FIRST instant, b afterwards.  we don't have operators like
-;;; this.  instead, we have
+;;; in Lustre: "y = PRE x" holds x's value from the previous instant;
+;;; we don't have an operator like this.  instead, we have
+;;; "prev", a node's own ports and their last values
+;;;           
+;;;  "first?" is true only when a wire has no memory yet
 ;;;
-;;;  prev     last instant's slots: this node's own ports and their
-;;;           last values
-;;;  first?   #t exactly when the wires have no memory yet
-;;;
-;;;  (get-previous prev 'IN 'x)     what my in-port x held last instant
+;;;  (get-previous prev 'IN 'x)     what my in-port 'x held last instant
 ;;;  (get-previous prev 'OUT 'sum)  what i wrote to sum last instant
 ;;;
 ;;; a port is a name
 ;;; time is an argument
 ;;; the node owns nothing
 ;;;
-;;; THE ADDRESSES.  a place is a path: the toplevel's name followed by
-;;; indices down the declared nodes.  the address is DERIVED, not
-;;; issued.
+;;; STORE. the program's one mutable root. what survives the instant.
+;;; two hashes keyed by path:
 ;;;
-;;; THE STORE.  the program's one mutable root.  what survives the
-;;; instant.  two hashes keyed by path
+;;;   INSTANCES   path -> (name -> value)  last value each wire carried
+;;;   TICKS       path -> count            one instance's clock
 ;;;
-;;;   INSTANCES   path -> (name -> value)   one instance's slots: the
-;;;                                         last value each wire carried
-;;;   TICKS       path -> count             one instance's clock
+;;; CLOCK. this clock is just a counter: an integer
+;;; that begins at zero and counts up.  one counter per path
 ;;;
-;;; PLACEMENT.  a made network owns nothing: the record is a
-;;; definition, and the store holds no data for it before the first
-;;; step.  the first step does not issue anything: it just runs, and
-;;; the close writes the data.  a failed first step leaves an empty
-;;; store.  the record is never mutated.
-;;;
-;;; THE CLOCK. this clock is just a counter: an integer
-;;; that begins at zero and counts up.  one counter per path, the
-;;; instant read once per step.
-;;;
-;;; THE PAGE.  one step has one close. the instant writes nowhere
-;;; but its page:
+;;; A PAGE. during an instant ouput is written to a page
 ;;;
 ;;;   page.slots   path -> (name -> value)   the values of this instant
 ;;;   page.ticks   path -> count             the counts of this instant
 ;;;
-;;; the page belongs to the STEP, not to the program: step-network
-;;; opens it, every change the step makes is queued in it, and nowhere
-;;; else.  the page never leaves the proc that opened it.
+;;; the page belongs to the STEP, not to the program
 ;;;
-;;; CLOSE.  while the instant runs, nothing writes to the STORE.
+;;; CLOSE. while the instant runs, nothing writes to the STORE.
 ;;; once the run is complete, the close copies the committed hashes,
 ;;; merges the page into the copies, and swaps the whole store in ONE
 ;;; assignment.  the committed state is never half-written.
 ;;;
 ;;; one instant of a network:
-;;; NOW-make, seeds the present with the caller's inputs
-;;; step-nodes, runs the entries, in the order in which they appear
-;;; collect-data-from-OUT-ports, harvest the boundary's OUT ports
-;;; close: flush-pending!
+;;; 'NOW-make', seeds the present with the caller's inputs
+;;; 'step-nodes', runs the nodes, in the order in which they appear
+;;; 'collect-data-from-OUT-ports', harvest the boundary's OUT ports
+;;; 'flush-pending!', close the instant
 ;;;
 ;;; at the boundary, (name . value) pairs go in, keyed by the in-ports,
-;;; and come back, keyed by the out-ports.  nothing survives to the
+;;; and come back, keyed by the out-ports. nothing survives to the
 ;;; next instant but the store.
 ;;;
 
@@ -95,7 +78,7 @@
 ;;
 (define (NOW-make in-ports inputs)
 
-  (NOW-make-validate in-ports inputs)   ;; raises on bad input
+  (NOW-make-validate in-ports inputs)
     
   (let ((now (make-hash-table))
         )
@@ -107,11 +90,13 @@
     now
     ))
 
+
 ;; ----------------------------------------------------------------------------- NOW-add-to-now
 ;;
 (define (NOW-add-to-now now key value)
   (hash-set! now key value)
   now)
+
 
 ;; ----------------------------------------------------------------------------- NOW-get
 ;; the (name . value) pair, or #f
@@ -119,6 +104,7 @@
 (define (NOW-get now name)
   (hash-get-handle now name)
   )
+
 
 ;; --------------------------------------------------------------------------- NOW-get-port-data
 ;;
@@ -130,6 +116,7 @@
         (rest pair)
         (raise-error 'NOW1 "unbound name" name))
     ))
+
 
 ;; ----------------------------------------------------------------------------- <node>
 ;;
@@ -148,7 +135,7 @@
 ;;
 (define* (node-make name proc #:key in-ports out-ports)
 
-  (node-make-validate name proc in-ports out-ports)   ;; raises on bad input
+  (node-make-validate name proc in-ports out-ports)
 
   (node-make-node name
 		  in-ports
@@ -156,6 +143,7 @@
 		  proc
 		  #f)
   )
+
 
 ;; ----------------------------------------------------------------------------- read-IN-ports
 ;;
@@ -166,6 +154,7 @@
       (cons (NOW-get-port-data now (first ports))
             (read-IN-ports (rest ports) now)))
   )
+
 
 ;; -------------------------------------------------------------------------- write-to-OUT-ports
 ;;
@@ -179,6 +168,7 @@
 					  (first ports)
 					  (first values)))
       ))
+
 
 ;; ----------------------------------------------------------------------------- step-leaf
 ;; a leaf takes no page: nodes never touch history.  the page stays
@@ -317,7 +307,7 @@
   (name      network-name)       ;; sym
   (in-ports  network-in-ports)   ;; (sym ...)
   (out-ports network-out-ports)  ;; (sym ...)
-  (nodes     network-nodes)      ;; ((i . node) ...) the entries, declared order
+  (nodes     network-nodes)      ;; ((i . node) ...)  declared order
   (wires     network-wires))     ;; hash name -> <wire>
 
 
@@ -325,19 +315,19 @@
 ;;
 (define* (network-make name #:key in-ports out-ports nodes)
 
-  (network-make-validate name in-ports out-ports nodes)   ;; raises on bad input
+  (network-make-validate name in-ports out-ports nodes)
 
-  (let* ((wires (build-wires in-ports out-ports nodes))
-	 (nums  (iota (length nodes)))
-	 (entries (map (lambda (n node)
-			(cons n node)
-			) nums 
-			  nodes))
-        )
+  (let* ((wires     (build-wires in-ports out-ports nodes))
+	 (nums      (iota (length nodes)))
+	 (run-order (map (lambda (n node)
+			   (cons n node)
+			   ) nums 
+			     nodes))
+         )
     (network-make-network name
 			  in-ports
 			  out-ports
-			  entries
+			  run-order
 			  wires)
     )) 
 
@@ -356,23 +346,23 @@
 
 ;; ----------------------------------------------------------------------------- step-node
 ;;
-(define (step-node path entry now tick)
-
-  (step-leaf path (rest entry) now tick)
+(define (step-node path node now tick)
+  (step-leaf path node now tick)
   )
 
 
 ;; ----------------------------------------------------------------------------- step-nodes
 ;;
-(define (step-nodes path entries now tick)
+(define (step-nodes path run-order now tick)
 
-  (if (null? entries)
+  (if (null? run-order)
       now
       (step-nodes path
-                  (rest entries)
-                  (step-node path (first entries) now tick)
+                  (rest run-order)
+                  (step-node path (rest (first run-order)) now tick)
                   tick)
       ))
+
 
 ;; ----------------------------------------------------------------------------- step-network
 ;; this is the public API
@@ -380,10 +370,6 @@
 ;; one instant of a network.  the page is opened here and closed
 ;; here: every change the whole run makes goes into the page, and
 ;; the close commits them in ONE assignment
-;;
-;; a step may not run inside a step: one instant, one close.  a
-;; nested step is rejected rather than allowed to commit in
-;; the middle of its parent's instant
 ;;
 (define (step-network network inputs)
 
@@ -404,10 +390,6 @@
 ;; ----------------------------------------------------------------------------- THE STORE
 ;; the program's mutable root. what survives the instant
 ;;
-;; the store is one record of two tables, keyed by PATH: the place,
-;; derived, not issued.  the close swaps the entire record in ONE
-;; assignment, so the committed state is never half-written
-;;
 (define-record-type <store>
 
   (make-store instances ticks)
@@ -424,8 +406,8 @@
 
 ;; ------------------------------------------------------------------------- <page>
 ;; the instant's ledger. it belongs to ONE step: the step opens it,
-;; fills it, and the close merges it into the store.  a page is
-;; not a second store, and nobody reads it
+;; fills it, and the close merges it into the store. a page is
+;; not a second store, nothing reads it
 ;;
 (define-record-type <page>
 
@@ -439,14 +421,9 @@
               (make-hash-table 200)))
 
 
-;; --------------------------------------------------------------------------- instance-slots
-;; the machine turns a path into storage: the place's own entry of
-;; slots.  before the first close there is no data: an empty table
-;; make-PREV finds no handles, and the node sees first?.  after the
-;; first close the entry is total: every wire the instance declares has
-;; its slot, because every wire is written every instant
+;; --------------------------------------------------------------------------- get-instance-slots
 ;;
-(define (instance-slots path)
+(define (get-instance-slots path)
 
   (let ((handle (hash-get-handle (store-instances STORE) path))
 	)
@@ -456,9 +433,9 @@
     ))
 
 
-;; --------------------------------------------------------------------------- instance-tick
+;; --------------------------------------------------------------------------- get-instance-tick
 ;;
-(define (instance-tick path)
+(define (get-instance-tick path)
 
   (let ((handle (hash-get-handle (store-ticks STORE) path))
         )
@@ -475,19 +452,28 @@
   (hash-set! (page-ticks page) path t) )
 
 
-;; ------------------------------------------------------------------------- page-entry
-;; the instant's page for one instance, created on first write
+;; ------------------------------------------------------------------------- get-page-entry
+;; the instant's page for one instance, or #f if it holds nothing yet
 ;;
-(define (page-entry page path)
+(define (get-page-entry page path)
 
   (let ((handle (hash-get-handle (page-slots page) path))
 	)
-    (if handle
-        (rest handle)
-        (let ((entry (make-hash-table)))
-          (hash-set! (page-slots page) path entry)
-          entry)
-	)))
+    (and handle
+         (rest handle))
+    ))
+
+
+;; ------------------------------------------------------------------------- page-add-entry!
+;; a fresh empty entry for one instance, inserted in the page
+;;
+(define (page-add-entry! page path)
+
+  (let ((entry (make-hash-table))
+	)
+    (hash-set! (page-slots page) path entry)
+    entry
+    ))
 
 
 ;; ------------------------------------------------------------------------- node-port-keys
@@ -509,15 +495,11 @@
 
 
 ;; ----------------------------------------------------------------------------- make-PREV
-;; THIS node's past: the slots of the instance that holds it, one for
-;; each port the node declares.  in this study every leaf of a
-;; network shares the network's one entry.  no slot for any port means
-;; no past at all
 ;;
 (define (make-PREV path node)
 
   (let* ((keys    (node-port-keys node))
-         (slots   (instance-slots path))
+         (slots   (get-instance-slots path))
          (handles (map (lambda (k)
                          (hash-get-handle slots (rest k))
                        )
@@ -544,16 +526,23 @@
   (let ((handle (hash-get-handle PREV (cons port-direction sym))))
     (if handle
         (rest handle)
-        (raise-error 'STORE2 "get-previous: bad port" port-direction sym))))
+        (raise-error 'STORE2 "get-previous: bad port" port-direction sym)
+	)
+    ))
 
 
 ;; ----------------------------------------------------------------------------- remember!
 ;; queue every value NOW holds in the instance's own page
 ;;
 (define (remember! page path now)
-  (hash-for-each (lambda (name value)
-                   (hash-set! (page-entry page path) name value))
-                 now))
+
+  (let ((entry (or (get-page-entry page path)
+                   (page-add-entry! page path)))
+	)
+    (hash-for-each (lambda (name value)
+                     (hash-set! entry name value))
+                   now)))
+
 
 
 ;; ------------------------------------------------------------------------- copy-table
@@ -570,9 +559,7 @@
 
 
 ;; ------------------------------------------------------------------------- copy-entries
-;; a copy of the instances table, with every entry copied too.  the
-;; committed entries are never mutated in place, so a close that fails
-;; half way leaves the old store whole
+;; a copy of the instances table, with every entry copied too
 ;;
 (define (copy-entries table)
 
@@ -584,21 +571,29 @@
     out))
 
 
-;; ------------------------------------------------------------------------- entry-for
-;; an instance's entry of slots in a hash, created if absent
+;; ------------------------------------------------------------------------- entry-get
+;; the entry at path, or #f
 ;;
-;; todo: break up entry-for into 2 separate procs
-;;
-(define (entry-for table path)
+(define (entry-get table path)
 
   (let ((handle (hash-get-handle table path))
 	)
-    (if handle
-        (rest handle)
-        (let ((entry (make-hash-table)))
-          (hash-set! table path entry)
-          entry))
+    (and handle
+         (rest handle))
     ))
+
+
+;; ------------------------------------------------------------------------- entry-add!
+;; a fresh empty entry, inserted at path
+;;
+(define (entry-add! table path)
+
+  (let ((entry (make-hash-table))
+	)
+    (hash-set! table path entry)
+    entry
+    ))
+
 
 ;; ------------------------------------------------------------------------- flush-pending!
 ;; close: copy the committed tables, merge the page into the
@@ -607,15 +602,18 @@
 (define (flush-pending! page)
 
   (let* ((instances (copy-entries (store-instances STORE)))
-         (ticks     (copy-table  (store-ticks     STORE))))
+         (ticks     (copy-table   (store-ticks     STORE)))
+	 )
 
     (hash-for-each (lambda (path entry)
-                     (let ((slots (entry-for instances path)))
+                     (let ((slots (or (entry-get  instances path)
+                                      (entry-add! instances path)))
+                           )
                        (hash-for-each (lambda (name value)
                                         (hash-set! slots name value))
                                       entry)))
                    (page-slots page))
-
+    
     (hash-for-each (lambda (path t)
                      (hash-set! ticks path t))
                    (page-ticks page))
@@ -634,7 +632,8 @@
   (if name
       (set! STORE (make-store (drop-paths (store-instances STORE) name)
                               (drop-paths (store-ticks     STORE) name)))
-      (set! STORE (fresh-store)))
+      (set! STORE (fresh-store))
+      )
   )
 
 
@@ -644,12 +643,12 @@
 
 ;; ----------------------------------------------------------------------------- network-step
 ;; notice the name reversal: network<->step
-;; this is the interal proc
+;; this is the interal procedure
 ;;
 (define (network-step network path inputs)
 
-  (let* ((page  (open-page))          ;; this step's page
-         (tick   (instance-tick path))  ;; the instant, read once
+  (let* ((page  (open-page))            ;; this step's page
+         (tick   (get-instance-tick path))  ;; the instant, read once
          (NOW    #f)
          (final  #f)
          (output #f)
@@ -682,6 +681,7 @@
 ;; NET0    network-make       bad network-make: a #f argument, or a
 ;;                            non-symbol name or port name
 ;; NET1    check-double-writers  wire written twice
+;; NET5    check-boundary-ports  the boundary repeats an IN port or an OUT port
 ;; NOW0    NOW-make           a declared IN port has no input
 ;; NOW1    NOW-get-port-data  unbound name
 ;; NOW2    NOW-make           an input no IN port declares, or given twice
@@ -710,6 +710,7 @@
                 (unless kv
                   (raise-error 'NOW0 "network has a missing IN-port" p))
                 )) in-ports)
+
   (for-each (lambda (kv)
               (unless (memq (car kv) in-ports)
                 (raise-error 'NOW2 "an input no IN port declares" (car kv))))
@@ -777,6 +778,18 @@
   )
 
 
+;; ------------------------------------------------------------------------ check-boundary-ports
+;;
+(define (check-boundary-ports name in-ports out-ports)
+
+  (when (has-duplicate? in-ports)
+    (raise-error 'NET5 "the boundary repeats an IN port" name in-ports))
+
+  (when (has-duplicate? out-ports)
+    (raise-error 'NET5 "the boundary repeats an OUT port" name out-ports))
+  )
+
+
 ;; ------------------------------------------------------------------------ check-double-writers
 ;;
 (define (check-double-writers name held new)
@@ -793,6 +806,7 @@
           #t
           (has-duplicate? (rest atoms)))
       ))
+
 
 ;; ------------------------------------------------------------------------- hash-empty?
 ;;

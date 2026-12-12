@@ -24,7 +24,7 @@
     (for-each (lambda (p)
 		(let ((kv (assq p inputs))
 		      )
-		  (hash-set! now p (rest kv))  ;; shared, not copied: THE LAW
+		  (hash-set! now p (rest kv))
 		  ))  in-ports)
     now
     ))
@@ -99,8 +99,6 @@
 
 
 ;; -------------------------------------------------------------------------- write-to-OUT-ports
-;; one value per OUT formal; a formal feeds every wire it is bound
-;; to, and every wire holds the same value: THE LAW
 ;;
 (define (write-to-OUT-ports m formals values now)
 
@@ -120,7 +118,7 @@
 
   (for-each (lambda (b)
               (when (eq? (car b) formal)
-                (NOW-add-to-now now (rest b) value))  ;; shared, not copied: THE LAW
+                (NOW-add-to-now now (rest b) value))
               ) (mount-bind-out m))
   now)
 
@@ -139,7 +137,7 @@
 (define (remember-locals! page address locals vals)
 
   (for-each (lambda (name value)
-              (hash-set! (page-entry page address) name value)  ;; shared, not copied: THE LAW
+              (hash-set! (page-entry page address) name value)
               ) locals vals)
   )
 
@@ -278,8 +276,6 @@
                             ) (mount-bind-in m))
                 ) mounts)
 
-    ;; MOUNTS: OUT formals -- one formal may feed several wires; every
-    ;; wire holds the same value: THE LAW
     (for-each (lambda (m)
                 (for-each (lambda (b)
                             (wire-add-writer wires (rest b) (cons m (car b)))
@@ -417,7 +413,7 @@
   (if (null? ports)
       '()
       (cons (cons (first ports)
-		  (NOW-get-port-data now (first ports) path))  ;; shared, not copied: THE LAW
+		  (NOW-get-port-data now (first ports) path)) 
             (collect-data-from-OUT-ports (rest ports) now path)) ;; recurse
       ))
 
@@ -615,7 +611,7 @@
         (let ((prev (make-hash-table))
               )
           (for-each (lambda (key handle)
-                      (hash-set! prev key (rest handle))  ;; shared, not copied: THE LAW
+                      (hash-set! prev key (rest handle)) 
 		      ) keys
 			handles)
           prev))
@@ -674,20 +670,28 @@
     out))
 
 
-;; ------------------------------------------------------------------------- entry-for
-;; an instance's entry of slots in a hash, created if absent
+;; ------------------------------------------------------------------------- entry-get
+;; the entry at path, or #f.  a pure read: the table is untouched
 ;;
-;; todo: break up entry-for into 2 separate procs
-;;
-(define (entry-for table path)
+(define (entry-get table path)
 
   (let ((handle (hash-get-handle table path))
 	)
-    (if handle
-        (rest handle)
-        (let ((entry (make-hash-table)))
-          (hash-set! table path entry)
-          entry))
+    (and handle
+         (rest handle))
+    ))
+
+
+;; ------------------------------------------------------------------------- entry-add!
+;; a fresh, empty entry, inserted at path.  the one write:
+;; call it only when a new entry is meant to exist
+;;
+(define (entry-add! table path)
+
+  (let ((entry (make-hash-table))
+	)
+    (hash-set! table path entry)
+    entry
     ))
 
 
@@ -703,13 +707,14 @@
 	)
 
     (hash-for-each (lambda (path entry)
-		     (let ((slots (entry-for new-instances path))
-			   )
-		       (hash-for-each (lambda (name value)
-					(hash-set! slots name value)
-					) entry))
-		     ) (page-slots page))
-
+                     (let ((slots (or (entry-get new-instances path)
+                                      (entry-add! new-instances path)))
+                           )
+                       (hash-for-each (lambda (name value)
+                                        (hash-set! slots name value))
+                                      entry)))
+                   (page-slots page))
+    
     (hash-for-each (lambda (path t)
                      (hash-set! new-ticks path t)
 		     ) (page-ticks page))

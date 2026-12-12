@@ -1,8 +1,8 @@
 ;;;
 ;;;   ~|~ [- |\/| |^ () ( /\ |\| |\| () |\|
 ;;;
-;;;   tempocannon
-;;;   copyright (C) 2026 j.bonthron
+;;; tempocannon
+;;; copyright (C) 2026 j.bonthron
 ;;;
 ;;; this file is part of tempocannon
 ;;;
@@ -23,9 +23,9 @@
 ;;; a network placed inside another network is a node: the placement is
 ;;; called a subnet.  the subnet declares the ports the parent sees:
 ;;; the network's own names, or aliases given position for position;
-;;; the parent wires the alias, the network keeps its own names.  the
-;;; child runs one instant of its own inside the parent's instant: its
-;;; own slots, its own tick, its own past, at its own address.
+;;; the parent wires the alias, the network keeps its own names.
+;;; the child runs one instant of its own inside the parent's instant:
+;;;  its own slots, its own tick, its own past, at its own address.
 ;;;
 ;;; a port is a name
 ;;; time is an argument
@@ -111,14 +111,14 @@
 ;;
 (define (NOW-make in-ports inputs)
 
-  (NOW-make-validate in-ports inputs)   ;; raises on bad input
+  (NOW-make-validate in-ports inputs)   
 
   (let ((now (make-hash-table))
         )
     (for-each (lambda (p)
 		(let ((kv (assq p inputs))
 		      )
-		  (hash-set! now p (rest kv))  ;; shared, not copied: THE LAW
+		  (hash-set! now p (rest kv))
 		  ))  in-ports)
     now
     ))
@@ -171,7 +171,7 @@
 ;;
 (define* (node-make name proc #:key in-ports out-ports)
 
-  (node-make-validate name proc in-ports out-ports)   ;; raises on bad input
+  (node-make-validate name proc in-ports out-ports)
 
   (node-make-node name
 		  in-ports
@@ -202,12 +202,12 @@
                           (rest values)
                           (NOW-add-to-now now
 					  (first ports)
-					  (first values)))  ;; shared, not copied: THE LAW
+					  (first values)))
       ))
 
 
 ;; ----------------------------------------------------------------------------- step-leaf
-;; a leaf takes no page: nodes never touch history.  machines own it
+;; a leaf takes no page: nodes never touch history.
 ;;
 (define (step-leaf path node NOW tick)
 
@@ -352,7 +352,7 @@
 ;;
 (define* (network-make name #:key in-ports out-ports nodes)
 
-  (network-make-validate name in-ports out-ports nodes)   ;; raises on bad input
+  (network-make-validate name in-ports out-ports nodes)
 
   (let ((wires (build-wires in-ports out-ports nodes))
 	)
@@ -374,7 +374,7 @@
   (if (null? ports)
       '()
       (cons (cons (first ports)
-		  (NOW-get-port-data now (first ports) path))  ;; shared, not copied: THE LAW
+		  (NOW-get-port-data now (first ports) path)) 
             (collect-data-from-OUT-ports (rest ports) now path)) ;; recurse
       ))
 
@@ -502,19 +502,28 @@
   (hash-set! (page-ticks page) path t) )
 
 
-;; ------------------------------------------------------------------------- page-entry
-;; the instant's page for one instance, created on first write
+;; ------------------------------------------------------------------------- entry-get
+;; the entry at path, or #f
 ;;
-(define (page-entry page path)
+(define (entry-get table path)
 
-  (let ((handle (hash-get-handle (page-slots page) path))
+  (let ((handle (hash-get-handle table path))
 	)
-    (if handle
-        (rest handle)
-        (let ((entry (make-hash-table)))
-          (hash-set! (page-slots page) path entry)
-          entry)
-	)))
+    (and handle
+         (rest handle))
+    ))
+
+
+;; ------------------------------------------------------------------------- entry-add!
+;; a fresh empty entry, inserted at path
+;;
+(define (entry-add! table path)
+
+  (let ((entry (make-hash-table))
+	)
+    (hash-set! table path entry)
+    entry
+    ))
 
 
 ;; ------------------------------------------------------------------------- node-port-keys
@@ -552,7 +561,7 @@
         (let ((prev (make-hash-table))
               )
           (for-each (lambda (key handle)
-                      (hash-set! prev key (rest handle))  ;; shared, not copied: THE LAW
+                      (hash-set! prev key (rest handle))
 		      ) keys
 			handles)
           prev))
@@ -611,23 +620,6 @@
     out))
 
 
-;; ------------------------------------------------------------------------- entry-for
-;; an instance's entry of slots in a hash, created if absent
-;;
-;; todo: break up entry-for into 2 separate procs
-;;
-(define (entry-for table path)
-
-  (let ((handle (hash-get-handle table path))
-	)
-    (if handle
-        (rest handle)
-        (let ((entry (make-hash-table)))
-          (hash-set! table path entry)
-          entry))
-    ))
-
-
 ;; ------------------------------------------------------------------------- flush-pending!
 ;; close: copy the committed tables, merge the page into the
 ;; copies, and swap the whole store in ONE assignment
@@ -638,15 +630,15 @@
         (new-ticks           (copy-table   (store-ticks           STORE)))
         (new-identity-tokens (copy-table   (store-identity-tokens STORE)))
 	)
-
     (hash-for-each (lambda (path entry)
-		     (let ((slots (entry-for new-instances path))
-			   )
-		       (hash-for-each (lambda (name value)
-					(hash-set! slots name value)
-					) entry))
-		     ) (page-slots page))
-
+                     (let ((slots (or (entry-get new-instances path)
+                                      (entry-add! new-instances path)))
+                           )
+                       (hash-for-each (lambda (name value)
+                                        (hash-set! slots name value))
+                                      entry)))
+                   (page-slots page))
+    
     (hash-for-each (lambda (path t)
                      (hash-set! new-ticks path t)
 		     ) (page-ticks page))

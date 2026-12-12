@@ -124,6 +124,28 @@ For personal reasons, tempocannon is being developed to drive an animation engin
 Bcause tempocannon has opaque node bodies, it forces the question: "what does a failed instant mean?" tempocannon's tick is atomic: failure means nothing happened. Should a failed instant advance the clock? No logical time passes, but physical time has passed. 
 
 
+## Why use tempocannon for animation?
+
+A rendered frame is naturally a total recomputation: pose t = F(pose t−1, inputs t). The semantics are synchronous: every tick, every output computed exactly once from a consistent NOW snapshot. This eliminates errors where a mix of last-frame and this-frame values are confused because an update ran twice or out of order (glitches). tempocannon  makes that impossible by construction. And since the driver is outside the network, determinism is testable: record the boundary inputs (time, user events), replay, we expect the identical stream.
+
+That said, tempocannon does not need to be user facing. The synchronous core can be wrapped to provide a more friendly api. 
+
+Engine surface (user-facing)              tempocannon mechanism (internal)
+..........................................................................................
+Timeline, frame clock,  driver ticks      host feeds quantized time
+Parameter, control input                  IN port fed at the boundary
+Eased, procedural value                   one leaf, locals, deterministic body
+Spring, damper, follow-through            one leaf with self-loop through PREV
+Constraint, pose chain                    wiring DAG, one value per wire per tick
+"Where was this last frame?"              PREV on declared wires
+
+Adding convenience: caller should feed the last tick's outputs back as inputs. This is semantically exact for a past edge: it delivers t−1 value at t, with one tick of latency, which, is exactly what 'PRE' means. The engine can institutionalize this as a managed "feedback bus" and some sugar, keeping the DAG guarantee untouched. The argument still holds: we can't prove an opaque body only reads the past, so the proof obligation moves into engine, layer construction code, where we can control it.
+
+"For some time it was expected that synchronous technology would operate by hiding behind dominant methods and notations... Here, the user can ignore the synchronous formalisms and notations and just and use the synchronous tools."
+- "the synchronous languages twelve years later", proceedings of the ieee, 2003
+
+
+
 ### misc, to do, future
 Céu makes abortion a language construct (par/or, watching)  
 deterministic, programmatic failure rather than crash-or-rollback 

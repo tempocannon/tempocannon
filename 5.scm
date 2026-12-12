@@ -143,14 +143,14 @@
 ;;
 (define (NOW-make in-ports inputs)
 
-  (NOW-make-validate in-ports inputs)   ;; raises on bad input
+  (NOW-make-validate in-ports inputs)   
 
   (let ((now (make-hash-table))
         )
     (for-each (lambda (p)
 		(let ((kv (assq p inputs))
 		      )
-		  (hash-set! now p (rest kv))  ;; shared, not copied: THE LAW
+		  (hash-set! now p (rest kv))
 		  ))  in-ports)
     now
     ))
@@ -204,7 +204,7 @@
 ;;
 (define* (node-make name proc #:key in-ports out-ports (locals '()))
 
-  (node-make-validate name proc in-ports out-ports locals)   ;; raises on bad input
+  (node-make-validate name proc in-ports out-ports locals) 
 
   (node-make-node name
 		  in-ports
@@ -236,7 +236,7 @@
                           (rest values)
                           (NOW-add-to-now now
 					  (first ports)
-					  (first values)))  ;; shared, not copied: THE LAW
+					  (first values)))
       ))
 
 
@@ -254,7 +254,7 @@
 (define (remember-locals! page address locals vals)
 
   (for-each (lambda (name value)
-              (hash-set! (page-entry page address) name value)  ;; shared, not copied: THE LAW
+              (hash-set! (page-entry page address) name value)
               ) locals vals)
   )
 
@@ -411,7 +411,7 @@
 ;;
 (define* (network-make name #:key in-ports out-ports nodes)
 
-  (network-make-validate name in-ports out-ports nodes)   ;; raises on bad input
+  (network-make-validate name in-ports out-ports nodes)
 
   (let ((wires (build-wires in-ports out-ports nodes))
 	)
@@ -433,7 +433,7 @@
   (if (null? ports)
       '()
       (cons (cons (first ports)
-		  (NOW-get-port-data now (first ports) path))  ;; shared, not copied: THE LAW
+		  (NOW-get-port-data now (first ports) path)) 
             (collect-data-from-OUT-ports (rest ports) now path)) ;; recurse
       ))
 
@@ -629,7 +629,7 @@
         (let ((prev (make-hash-table))
               )
           (for-each (lambda (key handle)
-                      (hash-set! prev key (rest handle))  ;; shared, not copied: THE LAW
+                      (hash-set! prev key (rest handle))
 		      ) keys
 			handles)
           prev))
@@ -688,20 +688,28 @@
     out))
 
 
-;; ------------------------------------------------------------------------- entry-for
-;; an instance's entry of slots in a hash, created if absent
+;; ------------------------------------------------------------------------- entry-get
+;; the entry at path, or #f.  a pure read: the table is untouched
 ;;
-;; todo: break up entry-for into 2 separate procs
-;;
-(define (entry-for table path)
+(define (entry-get table path)
 
   (let ((handle (hash-get-handle table path))
 	)
-    (if handle
-        (rest handle)
-        (let ((entry (make-hash-table)))
-          (hash-set! table path entry)
-          entry))
+    (and handle
+         (rest handle))
+    ))
+
+
+;; ------------------------------------------------------------------------- entry-add!
+;; a fresh, empty entry, inserted at path.  the one write:
+;; call it only when a new entry is meant to exist
+;;
+(define (entry-add! table path)
+
+  (let ((entry (make-hash-table))
+	)
+    (hash-set! table path entry)
+    entry
     ))
 
 
@@ -715,15 +723,15 @@
         (new-ticks           (copy-table   (store-ticks           STORE)))
         (new-identity-tokens (copy-table   (store-identity-tokens STORE)))
 	)
-
     (hash-for-each (lambda (path entry)
-		     (let ((slots (entry-for new-instances path))
-			   )
-		       (hash-for-each (lambda (name value)
-					(hash-set! slots name value)
-					) entry))
-		     ) (page-slots page))
-
+                     (let ((slots (or (entry-get new-instances path)
+                                      (entry-add! new-instances path)))
+                           )
+                       (hash-for-each (lambda (name value)
+                                        (hash-set! slots name value))
+                                      entry)))
+                   (page-slots page))
+    
     (hash-for-each (lambda (path t)
                      (hash-set! new-ticks path t)
 		     ) (page-ticks page))

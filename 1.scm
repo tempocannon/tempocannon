@@ -1,8 +1,8 @@
 ;;;
 ;;;   ~|~ [- |\/| |^ () ( /\ |\| |\| () |\|
 ;;;
-;;;   tempocannon
-;;;   copyright (C) 2026 j.bonthron
+;;; tempocannon
+;;; copyright (C) 2026 j.bonthron
 ;;;
 ;;; this file is part of tempocannon
 ;;;
@@ -21,20 +21,21 @@
 ;;; Study No. 1: a node
 ;;;
 ;;; one node, stepped by hand
-;;; just a node.  no network.  no wiring.  no stored state.  no past.  no clock.
+;;; just a node.  no network.  no wiring.  no past.  no clock.
 ;;;
 ;;; inputs,  this instant's IN port values, in declaration order
 ;;; outputs, this instant's OUT port values, in declaration order
-;;; the caller supplies values, not port names
+;;; the caller supplies values
 ;;;
 ;;; a port is a name
 ;;; time is an argument
 ;;; the node owns nothing
 ;;;
-;;; a node is a function of (inputs prev first? tick)
+;;; a node is a function of (binputs prev first? tick)
 ;;; the step procedure returns one value per out-port
-;;; in Study No. 1 there is no past and no clock,
-;;; first? and prev are not used; they anticipate future studies
+;;;
+;;; there is no past and no clock
+;;; (first? and prev are not used; they anticipate future studies)
 ;;;
 ;;; step-node  steps one node, by hand: runs the proc against an empty
 ;;;            past and writes the outputs back into NOW
@@ -42,7 +43,6 @@
 ;;;
 ;;; NOW: every name's value at this instant, (name . value) pairs
 ;;; built fresh each instant, nothing survives, there is no past
-;;;
 ;;;
 
 (use-modules (srfi srfi-1)
@@ -187,15 +187,15 @@
 ;; NODE1   node-make          node has no ports
 ;; NODE2   step-leaf          node returned the wrong number of outputs
 ;; NODE3   node-make          a port name appears more than once in one node's ports
-;; NOW0    NOW-make             a declared IN port has no input
-;; NOW1    NOW-get-port-data    unbound name
-;; NOW2    NOW-make             an input no IN port declares, or given twice
+;; NOW0    NOW-make           a declared IN port has no input
+;; NOW1    NOW-get-port-data  unbound name
+;; NOW2    NOW-make           an input no IN port declares, or given twice
 ;;
 
 ;; ----------------------------------------------------------------------------- raise-error
 ;;
 (define (raise-error code message . irritants)
-  (apply throw code message irritants))
+  (throw code message irritants))
 
 
 ;; ----------------------------------------------------------------------------- NOW-make-validate
@@ -210,6 +210,7 @@
                 (unless kv
                   (raise-error 'NOW0 "network has a missing IN-port" p))
                 )) in-ports)
+  
   (for-each (lambda (kv)          
               (unless (memq (car kv) in-ports)  
                 (raise-error 'NOW2 "an input no IN port declares" (car kv))))
@@ -260,3 +261,4 @@
           (has-duplicate? (rest atoms)))
       ))
 
+ 
