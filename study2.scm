@@ -31,8 +31,8 @@
 ;;;  a port is a name
 ;;;  time is an argument
 ;;;  the node owns nothing
-;;;  a wire is a named channel in a network: every port that reads and
-;;;  writes it
+;;;  a wire is a named channel in a network:
+;;;  every port that reads and writes it
 ;;; 
 ;;;  one instant of a network:
 ;;;  NOW-make, seeds the present with the caller's inputs
@@ -53,7 +53,7 @@
 
 (use-modules (srfi srfi-1)
              (srfi srfi-9)
-	     ((accompaniment coda) #:prefix coda:)
+	     ((tempocannon coda) #:prefix coda:)
 	     )
 
 (define rest cdr)

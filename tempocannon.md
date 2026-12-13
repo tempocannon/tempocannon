@@ -174,6 +174,15 @@ The consequence: a wiring cycle cannot be broken by a delay.
 
 ---
 
+## Coda
+
+To improve readability "helper" code is gradually moved into "coda".  
+We follow two rules:
+- code must always appear in a study before it can be used from the coda.   
+- coda is always the final version.  
+
+---
+
 ## Study No. 1: a node
 
 Lustre is a synchronous dataflow language for modeling reactive systems. Its basic unit is the node: a computation that transforms input streams into output streams.
