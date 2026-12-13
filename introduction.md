@@ -19,8 +19,9 @@ When we discuss synchrony, we talk about clocks and time. However, the deeper po
 
 Time and Causality. Time is difficult to reason about and difficult to program correctly. This is particularly important for safety-critical applications: airplanes, railways, satellites. These systems absolutely MUST respond correctly in real time. So ultimately, we would like to PROVE these programs WILL respond correctly.
 
-The synchronous approach of these languages REMOVES physical time because "everything happens all at once". Indeed, the research of the 80s was this very question:
-**What does: "everything happens at once" mean?**
+The synchronous approach of these languages REMOVES physical time because "everything happens all at once".    
+Indeed, the research of the 80s was this very question:   
+**What does: "everything happens at once" mean?**   
 
 Lustre, Esterel, and Signal were three different answers.
 
@@ -32,8 +33,7 @@ A simple counter:
 count = 0 -> PRE (count + 1)
 ```
 
-"PRE" means "the previous value of". "->" seeds the first instant. That is the extent of state. PRE is the only one way to refer to the past.  
-Because "PRE" is visible in the text, the compiler can statically prove causality: a cycle is legal exactly when it contains a "PRE". Anything else is rejected at compile time.
+"PRE" means "the previous value of". "->" seeds the first instant. That is the extent of state. PRE is the only one way to refer to the past. Because "PRE" is visible in the text, the compiler can statically prove causality: a cycle is legal exactly when it contains a "PRE". Anything else is rejected at compile time.
 
 **Esterel** is an imperative language. On the surface it doesn't look much different from other imperative languages, but it has some unique operators like "emit", "present", and "watching". Because the notion of physical time has been removed, you don't author programs about "when" something occurs; you write programs that reason from "what" facts are present at the given moment.
 
@@ -57,7 +57,9 @@ Yes! Esterel and Lustre have been successfully used to design safety-critical ap
 
 This is all very interesting, but it seems incredibly niche. OK, nuclear power plants are designed with some esoteric programming languages. So what?
 
-For safety-critical applications being correct is the primary imperative. As a general observation, it is heartening to know that: one, solutions exist; and two, they have been rigorously studied and proven in real-world practice. The systems you and i work on may not be safety-critical; nonetheless, they are important to the people who use them. i would have much greater confidence if the critical parts of a system - not all of it, just the important bits - are correct, provably correct, because they were built on sound semantics.
+For safety-critical applications being correct is the primary imperative. As a general observation, it is heartening to know that: one, solutions exist; and two, they have been rigorously studied and proven in real-world practice.
+
+The systems you and i work on may not be safety-critical; nonetheless, they are important to the people who use them. i would have much greater confidence if the critical parts of a system - not all of it, just the important bits - are correct, provably correct, because they were built on sound semantics.
 
 Many real world systems are messy - held together and patched with duct tape. And perhaps that's OK. The world is a messy place. But what if we build upon a solid core? We could let the vegetation grow wild over solid rock.
 
@@ -135,20 +137,19 @@ Bcause tempocannon has opaque node bodies, it forces the question: "what does a 
 
 A rendered frame is naturally a total recomputation: pose t = F(pose t−1, inputs t). The semantics are synchronous: every tick, every output computed exactly once from a consistent NOW snapshot. This eliminates errors where a mix of last-frame and this-frame values are confused because an update ran twice or out of order (glitches). tempocannon  makes that impossible by construction. And since the driver is outside the network, determinism is testable: record the boundary inputs (time, user events), replay, we expect the identical stream.
 
-"For some time it was expected that synchronous technology would operate by hiding behind dominant methods and notations... Here, the user can ignore the synchronous formalisms and notations and just and use the synchronous tools."
-- "the synchronous languages twelve years later", proceedings of the ieee, 2003
+"For some time it was expected that synchronous technology would operate by hiding behind dominant methods and notations... Here, the user can ignore the synchronous formalisms and notations and just and use the synchronous tools." - "the synchronous languages twelve years later", proceedings of the ieee, 2003
 
 That said, tempocannon does not need to be user facing.   
 The synchronous core can be hidden behind a friendly api. 
 
-Engine surface (user-facing)              tempocannon mechanism (internal)
-..........................................................................................
-Timeline, frame clock,  driver ticks      host feeds quantized time
-Parameter, control input                  IN port fed at the boundary
-Eased, procedural value                   one leaf, locals, deterministic body
-Spring, damper, follow-through            one leaf with self-loop through PREV
-Constraint, pose chain                    wiring DAG, one value per wire per tick
-"Where was this last frame?"              PREV on declared wires
+Engine surface (user-facing)              tempocannon mechanism (internal)  
+..........................................................................................  
+Timeline, frame clock,  driver ticks      host feeds quantized time  
+Parameter, control input                  IN port fed at the boundary  
+Eased, procedural value                   one leaf, locals, deterministic body  
+Spring, damper, follow-through            one leaf with self-loop through PREV  
+Constraint, pose chain                    wiring DAG, one value per wire per tick  
+"Where was this last frame?"              PREV on declared wires  
 
 Adding convenience: caller should feed the last tick's outputs back as inputs. This is semantically exact for a past edge: it delivers t−1 value at t, with one tick of latency, which, is exactly what 'PRE' means. The engine can institutionalize this as a managed "feedback bus" and some sugar, keeping the DAG guarantee untouched. The argument still holds: we can't prove an opaque body only reads the past, so the proof obligation moves into engine, layer construction code, where we can control it.
 

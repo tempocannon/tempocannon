@@ -27,7 +27,7 @@ tempocannon is built up study by study. Each study adds one idea to the previous
 tempocannon is not any one file, but the entire collection of artifacts.
 Trust No One: inspect each study and apply yourself to reason about it.
 
---
+---
 
 Nodes
 
@@ -36,7 +36,7 @@ A node is a function, but unlike an ordinary function, its connection to the wor
 
 Nodes connect by sharing names. Collectively, all nodes connected together form a network. And a network, placed inside another network, is itself a node, held in a subnet.
 
---
+---
 
 Ports & Wires
 
@@ -46,13 +46,13 @@ Once an author names both IN and OUT ports, the wiring is decided: ports that sh
 
 tempocannon makes these relationships explicit by treating each shared name as a "wire". When the network is constructed, it builds a record of every wire, who writes it and who reads it.
 
---
+---
 
 The STORE
 
 The STORE is the program's one mutable root: the last value each wire carried.
 
---
+---
 
 * In what order are the nodes run?
 
@@ -211,7 +211,7 @@ Time is an argument.
 The node owns nothing.
 A wire is a named channel in a network: the name it carries, and every port that reads and writes it.
 
---
+---
 
 ## Study No. 3: THE PAST
 
