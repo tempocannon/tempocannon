@@ -200,9 +200,12 @@ A node receives this instant's input values, in the order its IN ports were decl
 node-make checks the node at construction: a #f name or port list is rejected, a node with no ports is rejected, and a port name repeated within one side, or declared on both sides, is rejected.
 
 Stepping one node, by hand:
+
+````
 (define NOW (NOW-make '(n) '((n . 3))))
 (define doubled (step-node double NOW 0))
-doubled => 6
+;; doubled => 6
+````
 
 NOW-make seeds NOW with the caller's inputs, and the seeding is checked: every declared IN port must find its input, an input no IN port declares is rejected, and so is one input given twice. step-node runs the procedure against an empty past and writes the outputs back into NOW. 
 
@@ -243,26 +246,37 @@ The instant writes nowhere but the page: the close copies the committed hashes, 
 
 ---
 
-## Study No. 4: a network is a node
+## Study No. 4: local state
 
-A network placed inside another network is a node: the placement is called a subnet. The subnet declares the ports the parent sees. The child runs one instant of its own inside the parent's instant: its own slots, its own tick, its own past, at its own address.
+A node may declare locals: names that never leave the node. A local holds one value per instant, like a port; the node writes it every instant, and the STORE remembers it. A local is not a wire: no other node reads it, no network sees it, and scheduling ignores it.
 
-The child's address is derived, not issued: the parent's path with the child's index appended; the run threads the path down the schedule as it descends, and nothing is issued, stored, or remembered. Construction now derives the run order from the wiring itself; the schedule, the Wrath of Kahn; and refuses any unbroken loop. The STORE keeps a third hash, IDENTITY-TOKENS: every instance remembers the record it was issued against, and every step compares, once at the toplevel and once per subnet it runs. A name whose slots were written by a different record is rejected: the name moved. Reset the STORE, or rename the new record.
+The node declares its locals; the STORE keeps them. The procedure stays pure: it is handed the last value of each local in PREV, under (LOCAL . name), and returns each local's new value. One flat list: a node returns one value per declared name, in declaration order; its OUT ports first, then its locals.
 
----
-
-## Study No. 5: local state
-
-A node may declare locals: names that never leave the node. A local holds one value per instant, like a port; the node writes it every instant, and the STORE remembers it. A local is not a wire: no other node reads it, no network sees it, and the schedule ignores it.
-
-The node declares its locals; the STORE keeps them. The procedure stays pure: it is handed the last value of each local in PREV, under (LOCAL . name), and returns each local's new value. One flat list: a node returns one value per declared name, in declaration order; its OUT ports first, then its locals. To keep a local unchanged, return its previous value. A local is seeded like an OUT port, under first?: there are no declared initial values, so PREV stays whole, or empty.
+To keep a local unchanged, return its previous value.   
+A local is seeded like an OUT port, under first?: there are no declared initial values, so PREV stays whole, or empty.
 
 A leaf that declares locals is an instance: its locals live in INSTANCES at the leaf's own address, the network's path with the leaf's index appended. The index is the leaf's place among the network's declared nodes, the same component a subnet's address uses; one index is one placement, so a leaf's address and a subnet's address never collide. The leaf keeps no tick and no identity-token of its own: it runs on its network's tick, and the record that holds it answers for it.
 
 A network declares no locals: its inner wires are its locals. Locals do NOT break a wiring cycle: every declared IN port is still read from NOW before the body runs.
 
+---
 
-## Sketch for 6: port names are formal variables
+## Study No. 5: the schedule is derived
+
+The child's address is derived, not issued: the parent's path with the child's index appended; the run threads the path down the schedule as it descends, and nothing is issued, stored, or remembered. Construction now derives the run order from the wiring itself; the schedule, the Wrath of Kahn; and refuses any unbroken loop.
+
+---
+
+## Study No. 6: a network is a node
+
+A network placed inside another network is a node: the placement is called a subnet. The subnet declares the ports the parent sees. The child runs one instant of its own inside the parent's instant: its own slots, its own tick, its own past, at its own address.
+
+The STORE keeps a third hash, IDENTITY-TOKENS: every instance remembers the record it was issued against, and every step compares, once at the toplevel and once per subnet it runs. A name whose slots were written by a different record is rejected: the name moved. Reset the STORE, or rename the new record.
+
+---
+
+
+## Sketch for 7: port names are formal variables
 
 ;;; a node's port names are its own formals, invisible outside the record
 ;;; a network names its interior wires

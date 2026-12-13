@@ -153,13 +153,13 @@
 ;;
 (define (step-node node now tick)
 
-  (step-leaf #f #f node now tick)
+  (step-leaf #f node now tick)
   )
 
 
 ;; ----------------------------------------------------------------------------- step-leaf
 ;;
-(define (step-leaf pages path node now tick)
+(define (step-leaf path node now tick)
 
   (let* ((name       (node-name node))
          (in-ports   (node-in-ports node))
