@@ -62,7 +62,7 @@
 ;;; -----------------------------------------------------------------------------
 ;;;
 
-(define-module (accompaniment coda)
+(define-module (tempocannon coda)
   #:use-module (srfi srfi-1)
   #:use-module (srfi srfi-9)
   #:export (

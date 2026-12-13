@@ -550,7 +550,7 @@
 
 ;; ----------------------------------------------------------------------------- network-step
 ;; notice the name reversal: network<->step
-;; this is the interal procedure
+;; this is the internal procedure
 ;;
 (define (network-step network path inputs)
 

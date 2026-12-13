@@ -98,7 +98,7 @@ Yes! And more than that. It receives the last value of every wire it touches: it
 * That's convenient!
 
 Yes, but there is a cost. This code remembers the last value of every wire, whether anyone looks or not, one instant deep. What the STORE holds never changes. Indeed, a node is a procedure; the evaluator can't look inside it. The past is not something a node asks for; it is something handed to it, complete, every tick. 
-v
+
 By contrast, Lustre is a compiled language, and it reaches the past through an operator built into the language: "PRE"
 ```
     count = 0 -> PRE (count + 1)

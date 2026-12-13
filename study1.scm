@@ -33,7 +33,7 @@
 ;;;  time is an argument
 ;;;  the node owns nothing
 ;;; 
-;;;  a node is a function of (binputs prev first? tick)
+;;;  a node is a function of (inputs prev first? tick)
 ;;;  the step procedure returns one value per out-port
 ;;; 
 ;;;  there is no past and no clock
@@ -88,7 +88,7 @@
 
 ;; --------------------------------------------------------------------------- NOW-get-port-data
 ;;
-(define (NOW-get-port-data name now)
+(define (NOW-get-port-data now name)
 
   (let ((pair (NOW-get now name))
         )
@@ -129,7 +129,7 @@
 
   (if (null? ports)
       '()
-      (cons (NOW-get-port-data (first ports) now)
+      (cons (NOW-get-port-data now (first ports))
             (read-IN-ports (rest ports) now)))
   )
 
@@ -210,7 +210,7 @@
   (for-each (lambda (p)
               (let ((kv (assq p inputs)))
                 (unless kv
-                  (raise-error 'NOW0 "network has a missing IN-port" p))
+                  (raise-error 'NOW0 "missing IN-port" p))
                 )) in-ports)
   
   (for-each (lambda (kv)          
