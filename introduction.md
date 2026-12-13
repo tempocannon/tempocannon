@@ -85,7 +85,7 @@ What they lack is a clock: nothing forces the whole program to agree on a single
 
 tempocannon is a synchronous dataflow language in Guile Scheme. Inspired by Lustre and Esterel, it implements the synchronous hypothesis: time advances in lockstep with deterministic concurrency. tempocannon is built up study by study. Each study adds one idea to the previous. The studies are not documentation; they are the final artifact.
 
-The composer Conlon Nancarrow wrote music of impossible rhythmic complexity, punching it by hand into player-piano rolls. His signature form was the tempo canon, one pattern in several voices at different tempi. Despite the polyrhythms, there was one clock: the piano itself. A player-piano moves a paper roll at a constant speed; every punched hole plays a note. The machine has a single tempo slider, one speed for the whole roll. A voice's tempo is not a property of the machine; it is the spacing of the holes in the paper. tempocannon takes its name from this form. All voices under one clock: a synchronous hypothesis.
+The composer **Conlon Nancarrow** wrote music of impossible rhythmic complexity, punching it by hand into player-piano rolls. His signature form was the tempo canon, one pattern in several voices at different tempi. Despite the polyrhythms, there was one clock: the piano itself. A player-piano moves a paper roll at a constant speed; every punched hole plays a note. The machine has a single tempo slider, one speed for the whole roll. A voice's tempo is not a property of the machine; it is the spacing of the holes in the paper. tempocannon takes its name from this form. All voices under one clock: a synchronous hypothesis.
 
 tempocannon's approach is very simple:
 

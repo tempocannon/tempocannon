@@ -10,7 +10,7 @@ Lustre is an industrial language for safety-critical applications. Lustre is a "
 
 Synchronous languages must have a model that makes formal reasoning tractable. For this reason, tempocannon does not exist apart from the studies. The studies are not documentation; they are the final artifact.
 
-The composer Conlon Nancarrow wrote music of impossible rhythmic complexity, punching it by hand into player-piano rolls. His signature form was the tempo canon, one pattern in several voices at different tempi. tempocannon takes its name from this form. All voices under one clock: a synchronous hypothesis.
+The composer **Conlon Nancarrow** wrote music of impossible rhythmic complexity, punching it by hand into player-piano rolls. His signature form was the tempo canon, one pattern in several voices at different tempi. tempocannon takes its name from this form. All voices under one clock: a synchronous hypothesis.
 
 tempocannon, like Lustre, is a dataflow language. The flow is like a movie: each frame is a single image. You don't see movement until you speed the film up and the successive images go by quickly. One can inspect a single moment in Lustre the way one inspects a single frame of film.
 
@@ -20,6 +20,7 @@ tempocannon is not Lustre.
 tempocannon is Scheme. It is not compiled. It is not type checked.
 Please do not use tempocannon for safety-critical applications. :)
 
+---
 
 **Trust No One**
 
@@ -29,7 +30,7 @@ Trust No One: inspect each study and apply yourself to reason about it.
 
 ---
 
-Nodes
+## Nodes
 
 The basic unit of computation is a "node" that transforms input into output.
 A node is a function, but unlike an ordinary function, its connection to the world becomes a part of its definition.
@@ -38,7 +39,7 @@ Nodes connect by sharing names. Collectively, all nodes connected together form 
 
 ---
 
-Ports & Wires
+## Ports & Wires
 
 The names a node declares are called "ports". There are IN ports for input and OUT ports for output. In a single instant, all input arrives at the IN ports, and the node's computation is delivered to the OUT ports.
 
@@ -48,7 +49,7 @@ tempocannon makes these relationships explicit by treating each shared name as a
 
 ---
 
-The STORE
+## The STORE
 
 The STORE is the program's one mutable root: the last value each wire carried.
 
@@ -58,6 +59,7 @@ The STORE is the program's one mutable root: the last value each wire carried.
 
 Semantically, it doesn't matter. And you don't care. Everything happens all at once, in one tick of the clock: that is the synchronous hypothesis.
 
+---
 
 * What if one node depends on another node?
 
@@ -65,11 +67,13 @@ That's fine. We don't need to care about the order in which the nodes are run. T
 
 A topological sort is a graph traversal in which each node is visited only after all its dependencies are visited. A topological ordering is possible IF AND ONLY IF the graph has no directed cycles, that is, it is a directed acyclic graph, DAG.
 
+---
 
 * What if there is a loop?
 
 Nope. Not allowed. Loop means circular wiring: A waits on B while B waits on A, all in the same instant. Construction rejects it. A topological ordering exists only if the graph has no directed cycles.
 
+---
 
 * Can a node read its own past output?
 
@@ -82,11 +86,14 @@ Nothing waits on anything in this instant, so the wiring sees no cycle.
 The construction rejects a cycle in the wiring; the past is not part of the wiring, so...
 a loop through the past is not a loop at all.
 
+---
 
-* Is every node handed its whole past?
+* Is every node handed its whole past? *
 
 Yes! And more than that. It receives the last value of every wire it touches: its own OUT ports, and its IN ports too. A wire it does not touch does not exist in its past. Therefore, if one node wants to know another node's past, it must declare that wire as an IN port first.
 
+
+---
 
 * That's convenient!
 
@@ -100,6 +107,7 @@ You can refer to the past anywhere you want, but you must use "PRE", every time,
 
 Our code has no text to point at. The past arrives whole, through a procedure that does not show its insides. You cannot prove a cycle is safe by reading, instead, the construction rejects every cycle. The safety is architectural: any wiring cycle is rejected outright at construction, and the past is not part of the wiring at all.
 
+---
 
 * What is NOW?
 
@@ -110,19 +118,20 @@ At the start it's empty. Then it is seeded with the caller's inputs. Then it is 
 
 What survives is the STORE: before NOW dies, every wire records what it carried. Next instant, the nodes can read their past from the STORE, not from NOW.
 
+--- 
 
 * What is the STORE?
 
 The STORE is the program's mutable root. It holds three hashes, keyed by path; INSTANCES, TICKS, and IDENTITY-TOKENS.
-
-    INSTANCES        path -> (name -> value)   the last value each wire carried  
-    TICKS            path -> count             one instance's clock  
-    IDENTITY-TOKENS  path -> identity-token    the record each instance was issued against  
+- INSTANCES        path -> (name -> value)   the last value each wire carried  
+- TICKS            path -> count             one instance's clock  
+- IDENTITY-TOKENS  path -> identity-token    the record each instance was issued against  
 
 While the instant runs, nothing writes to the STORE. The instant writes nowhere but its page. Every change is queued there, and nowhere else. Once the network run is complete, the close copies the committed hashes, merges the page into the copies, and swaps the whole STORE in ONE assignment.
 
 If the step fails, the committed hashes are untouched, and the page dies with the step. The old STORE is whole forever: a value, diffable, serializable.
 
+---
 
 * What is the clock?
 
@@ -134,30 +143,30 @@ And understand this: the machinery NEVER needs it! 'first?' asks the STORE wheth
 
 ---
 
-A PORT IS A NAME
+**A PORT IS A NAME**
 Same name, same wire. A name holds one value per instant.
 
-TIME IS AN ARGUMENT
+**TIME IS AN ARGUMENT**
 The tick is an ordinary value handed to the node.
 
-THE NODE OWNS NOTHING
+**THE NODE OWNS NOTHING**
 It is handed its inputs. It keeps nothing between instants.
 
-AN ADDRESS IS DERIVED
+**AN ADDRESS IS DERIVED**
 An address is a path: the toplevel's name, then the index of each subnet down the tree; derived, not issued.
 
-ONE WRITER PER WIRE
+**ONE WRITER PER WIRE**
 Every wire has exactly one writer: one port, or the boundary. Two writers are rejected.
 
-THE WIRING HAS NO CYCLES
+**THE WIRING HAS NO CYCLES**
 Declared wiring cycles are rejected; feedback stays inside a single node's procedure. Every declared IN port has a current value written earlier in the same instant, or supplied as a network input. PREV is separate and does not remove any current dependency.
 
-A NETWORK IS A NODE
+**A NETWORK IS A NODE**
 A network placed in a parent as a subnet is a node, and every rule holds at every level.
 
 ---
 
-A subtlety
+### a subtlety
 
 A node's procedure is opaque: whether the body consults NOW or PREV is decided at run time. By contrast, Lustre is compiled. The compiler can see every "PRE" textually. Our scheduler must reason from the wiring alone: every declared IN port is read from NOW before the body runs.
 
@@ -165,7 +174,7 @@ The consequence: a wiring cycle cannot be broken by a delay.
 
 ---
 
-## Study No. 1: A NODE
+## Study No. 1: a node
 
 Lustre is a synchronous dataflow language for modeling reactive systems. Its basic unit is the node: a computation that transforms input streams into output streams.
 
@@ -194,7 +203,7 @@ The node owns nothing.
 
 ---
 
-## Study No. 2: A NETWORK
+## Study No. 2: a network
 
 Wire nodes together. A network has a name, boundary ports, nodes, and wiring.
 
@@ -213,7 +222,7 @@ A wire is a named channel in a network: the name it carries, and every port that
 
 ---
 
-## Study No. 3: THE PAST
+## Study No. 3: the past
 
 Study No. 3 adds memory: the STORE.
 
@@ -225,7 +234,7 @@ The instant writes nowhere but the page: the close copies the committed hashes, 
 
 ---
 
-## Study No. 4: A NETWORK IS A NODE
+## Study No. 4: a network is a node
 
 A network placed inside another network is a node: the placement is called a subnet. The subnet declares the ports the parent sees. The child runs one instant of its own inside the parent's instant: its own slots, its own tick, its own past, at its own address.
 
@@ -233,7 +242,7 @@ The child's address is derived, not issued: the parent's path with the child's i
 
 ---
 
-## Study No. 5: LOCAL STATE
+## Study No. 5: local state
 
 A node may declare locals: names that never leave the node. A local holds one value per instant, like a port; the node writes it every instant, and the STORE remembers it. A local is not a wire: no other node reads it, no network sees it, and the schedule ignores it.
 
@@ -263,88 +272,87 @@ A network declares no locals: its inner wires are its locals. Locals do NOT brea
 
 ---
 
-GLOSSARY
-address:
+## GLOSSARY
+
+**address:**    
 An address is a path: the toplevel's name, then the index of each subnet down the tree, and last, for a leaf that keeps locals, the leaf's index; derived, not issued. Two placements of the same network are two different paths. Every slot, tick and identity-token in the STORE is keyed by path.
 
-arrow:
+**arrow:**    
 Lustre's initialization operator; a -> b yields a's first value, then b forever after. We use 'first?' to do this.
 
-clock:
+**clock:**    
 Understand, this clock is just a counter: an integer that begins at zero and counts up. Each instance counts its own: one counter per path, read once per step. A leaf that keeps locals is an instance without a counter: it runs on its network's tick. No driver runs the program; the caller drives: it hands in inputs and gets back outputs. 'first?' asks the STORE whether there is a past; it never asks the clock.
 
-close:
+**close:**    
 The step's one commit: copy the committed hashes, merge the page into the copies, and swap the whole STORE in ONE assignment. The close is the root's: one step has one close.
 
-delay:
+**delay:**    
 A delay node; y is x's previous value; Lustre's y = 0 -> PRE x. It reads its own IN port's past.
 
-first?:
+**first?:**    
 The boolean a node receives, true exactly when the node has no memory yet (PREV came back empty): no wire it touches and no local it keeps has a past. It is the initialization hook that stands in for Lustre's arrow operator.
 
-in-port, out-port:
+**in-port, out-port:**    
 An in-port is a name a node reads this instant from NOW; an out-port is a name a node writes its outputs to. Each name is a wire, and the wire remembers the value at an address.
 
-instance:
+**instance:**    
 One placed record with a past: a network run at a path, or a leaf that keeps locals at the leaf's own address — the network's path with the leaf's index appended. The slots hold the last value each wire carried, or each local held. A leaf keeps no tick and no identity-token of its own: it runs on its network's tick, and the record that holds it answers for it.
 
-local:
+**local:**    
 A name a node declares that never leaves the node. Not a wire: no other node reads it, no network sees it, the schedule ignores it, and it never enters NOW. The node writes it every instant — one value per local, after its OUT ports, in the flat return list — and the STORE keeps it at the leaf's own address. The next instant it comes back in PREV under (LOCAL . name). To keep a local unchanged, return its previous value. A leaf that declares locals is an instance; it keeps no tick and no identity-token, and the record that holds it answers for it.
 
-network:
+**network:**    
 A named node built from nodes and subnets: it declares boundary ports, is wired by shared names, and is checked once at construction; one writer per wire, no name read without a writer, every declared port read and written, no loop; and then carries its derived schedule. The record is a definition: the STORE holds no data for it until it steps. It is itself a node, and may be placed as a subnet. It declares no locals: its inner wires are its locals.
 
-node:
+**node:**    
 A unit of computation, a stream transformer. It declares its ports and locals and carries a step procedure that takes (inputs prev first? tick) and returns one value per out-port then one per local; it never keeps state of its own — even a local is kept for it by the STORE — and never sees the STORE.
 
-NOW:
+**NOW:**    
 Every name's value at this instant (name . value) pairs. Built fresh each instant from the caller's inputs and grown as nodes write their out-ports; nothing survives to the next instant: remember! queues each name's value in the page, and the close merges the page into the STORE. A local never enters NOW: it is queued straight to the page, at the leaf's own address.
 
-page:
+**page:**    
 The instant's data: slots, ticks and identity-tokens, queued by path. A page belongs to a step, not the program: step-network opens it, the instant writes nowhere else, nothing reads it, and it dies with a failed step.
 
-port:
+**port:**    
 A name (symbol) that a node or network declares, through which data flows. A network declares ports the same way a node does.
 
-PRE:
+**PRE:**    
 Lustre's operator for the previous value of a stream (y = PRE x). This library never implements it; instead each node is handed its own past, rebuilt from the wires.
 
-PREV:
+**PREV:**    
 The past a node receives, holding the last value of every port it declares and every local it keeps, keyed by (direction . name) pairs — direction one of IN, OUT, LOCAL. REBUILT each instant from two addresses: the ports from the slots of the instance that holds the node, the locals from the slots at the leaf's own address; empty at the first instant.
 
-schedule:
+**schedule:**    
 The derived run order, the Wrath of Kahn: start from the boundary's IN ports and repeatedly take the first entry whose IN ports are all available. A list of entries (index . node); the index is the address component the run threads down. No ready entry while entries remain: an unbroken loop in the declared wiring, rejected.
 
-step:
+**step:**    
 One instant of a network, one call to step-network: seed NOW from the boundary's inputs, run the schedule, harvest the boundary's OUT ports, and close. The close commits the page to the STORE in ONE assignment, or nothing. One call is one tick of the entire tree, toplevel and every subnet.
 
-STORE:
+**STORE:**    
 The program's one mutable root: three hashes keyed by path (INSTANCES and TICKS in Study No. 3, IDENTITY-TOKENS joins in Study No. 4); INSTANCES (path -> (name -> value), the last value each wire carried, and each local a leaf keeps at the leaf's own address), TICKS (path -> count, one instance's clock), IDENTITY-TOKENS (path -> identity-token, the record each instance was issued against). Written only by the close, once per step, or nothing. Frozen while the instant runs; whole forever once written; a value, diffable, serializable.
 
-stream:
+**stream:**    
 Lustre's infinite sequence of values over time; a node transforms streams into streams, though these files always handle one instant at a time.
 
-subnet:
+**subnet:**    
 The record of a placement: a node whose net holds a made network, run whole inside the parent's instant. Its ports are the network's own names, or aliases given position for position: the parent wires the alias, the network keeps its own names. The child keeps its own slots, its own tick, its own past.
 
-synchronous hypothesis:
+**synchronous hypothesis:**    
 The assumption that within one instant all outputs are computed instantaneously. A node's outputs can depend ONLY on values already in the present instant (NOW).
 
-tick, instant:
+**tick, instant:**    
 One discrete time-step.
 
-wire:
+**wire:**    
 A named channel in a network: the name it carries, and every port that reads and writes it. Writers and readers are (node . port) pairs, or the boundary; a name nobody writes is a wire with no writers, and the checks find it.
 
 
 --- 
 
-
-### misc, to do, future
+#### misc, to do, future
 Céu makes abortion a language construct (par/or, watching)  
 deterministic, programmatic failure rather than crash-or-rollback 
 also its async blocks deliberately step outside instants, talking back only at boundaries
-
 
 ---
 
