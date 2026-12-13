@@ -4,15 +4,17 @@
 
 **tempocannon is a synchronous dataflow language in Guile Scheme.**
 
-Lustre is an industrial language for safety-critical applications. Lustre is a "synchronous" language: time is ruled by a logical clock. All programs move in lockstep. Each tick of the clock is a complete moment in the life of the entire program. All computation is assumed to be completed in a single tick of the clock. This is known as the synchronous hypothesis, and, true or not, we pretend everything completes at once. Inspired by Lustre and Esterel, tempocannon implements the synchronous hypothesis: time advances in lockstep with deterministic concurrency.
+Inspired by Lustre and Esterel, tempocannon implements the synchronous hypothesis: time advances in lockstep with deterministic concurrency.
+
+Lustre is an industrial language for safety-critical applications. Lustre is a "synchronous" language: time is ruled by a logical clock. All programs move in lockstep. Each tick of the clock is a complete moment in the life of the entire program. All computation is assumed to be completed in a single tick of the clock. This is known as the synchronous hypothesis, and, true or not, we pretend everything completes at once. 
 
 Synchronous languages must have a model that makes formal reasoning tractable. For this reason, tempocannon does not exist apart from the studies. The studies are not documentation; they are the final artifact.
 
-The composer Conlon Nancarrow wrote music of impossible rhythmic complexity, punching it by hand into player-piano rolls. His signature form was the tempo canon, one pattern in several voices at different tempi. tempocannon takes its name from this form. All voices under one clock: the synchronous hypothesis.
+The composer Conlon Nancarrow wrote music of impossible rhythmic complexity, punching it by hand into player-piano rolls. His signature form was the tempo canon, one pattern in several voices at different tempi. tempocannon takes its name from this form. All voices under one clock: a synchronous hypothesis.
 
 tempocannon, like Lustre, is a dataflow language. The flow is like a movie: each frame is a single image. You don't see movement until you speed the film up and the successive images go by quickly. One can inspect a single moment in Lustre the way one inspects a single frame of film.
 
-To switch analogies, because Lustre is "instantaneous" and "all at once", it is like electricity propagating across a circuit. Indeed, Lustre is, ultimately, compiled down to a circuit diagram! And so it can be burned into firmware.
+Because Lustre is "instantaneous" and "all at once", it is like electricity propagating across a circuit. Indeed, Lustre is, ultimately, compiled down to a circuit diagram! And so it can be burned into firmware.
 
 tempocannon is not Lustre.  
 tempocannon is Scheme. It is not compiled. It is not type checked.
@@ -88,15 +90,15 @@ Yes! And more than that. It receives the last value of every wire it touches: it
 
 * That's convenient!
 
-Yes, but there is a cost. This code remembers the last value of every wire, whether anyone looks or not, one instant deep. What the STORE holds never changes. Indeed, a node is a procedure; the evaluator can't look inside it. The past is not something a node asks for; it is something handed to it, complete, every tick. That is why it feels free.
-
+Yes, but there is a cost. This code remembers the last value of every wire, whether anyone looks or not, one instant deep. What the STORE holds never changes. Indeed, a node is a procedure; the evaluator can't look inside it. The past is not something a node asks for; it is something handed to it, complete, every tick. 
+v
 By contrast, Lustre is a compiled language, and it reaches the past through an operator built into the language: "PRE"
 ```
     count = 0 -> PRE (count + 1)
 ```
 You can refer to the past anywhere you want, but you must use "PRE", every time, in the text. That visibility is what makes causality provable. Lustre's compiler proves, syntactically, that every dependency cycle is cut by a delay: a cycle is legal exactly when it contains a "PRE". The proof is only possible because the delay is visible in the text.
 
-Our code has no text to point at. The past arrives whole, through a procedure that does not show its insides. You cannot prove a cycle safe by reading, so the construction rejects every cycle in the wiring instead. The safety is architectural: any wiring cycle is rejected outright at construction, and the past is not part of the wiring at all.
+Our code has no text to point at. The past arrives whole, through a procedure that does not show its insides. You cannot prove a cycle is safe by reading, instead, the construction rejects every cycle. The safety is architectural: any wiring cycle is rejected outright at construction, and the past is not part of the wiring at all.
 
 
 * What is NOW?
@@ -334,9 +336,19 @@ One discrete time-step.
 wire:
 A named channel in a network: the name it carries, and every port that reads and writes it. Writers and readers are (node . port) pairs, or the boundary; a name nobody writes is a wire with no writers, and the checks find it.
 
+
+--- 
+
+
+### misc, to do, future
+Céu makes abortion a language construct (par/or, watching)  
+deterministic, programmatic failure rather than crash-or-rollback 
+also its async blocks deliberately step outside instants, talking back only at boundaries
+
+
 ---
 
-# License
+### License
 
 **copyright (C) 2026 j.bonthron**
 
@@ -350,6 +362,9 @@ You should have received a copy of the GNU General Public License along with tem
 
 ---
 
+````
 ~|~ [- |\/| |^ () ( /\ |\| |\| () |\|
+````
 
 ---
+
