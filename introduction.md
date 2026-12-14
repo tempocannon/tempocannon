@@ -1,6 +1,7 @@
 # Synchronous Languages for Mere Mortals
 
-i'm not the most qualified person to be writing on this subject. i'm just a coder, not a control-systems specialist or mathematician.
+i'm not the most qualified person to be writing on this subject. i'm just a hacker, not a control-systems specialist or mathematician. You should not trust me, but then, i'm not asking you to.  
+
 
 "synchronous" = happening at the same time
 
