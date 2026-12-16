@@ -37,12 +37,15 @@
 ;;;
 ;;;  locals do NOT break a wiring cycle: every declared IN port is still
 ;;;  read from NOW before the body runs.
+;;;
+;;;  a leaf's locals live at the leaf's own address: its network's
+;;;  address, then the leaf's index. derived, not issued.
 ;;; 
 
 (use-modules (srfi srfi-1)
              (srfi srfi-9)
-	     ((tempocannon coda) #:prefix coda:)
-	     )
+             ((tempocannon coda) #:prefix coda:)
+             )
 
 (define rest cdr)
 
@@ -52,14 +55,14 @@
 (define (NOW-make in-ports inputs)
 
   (NOW-make-validate in-ports inputs)
-    
+
   (let ((now (make-hash-table))
         )
     (for-each (lambda (p)
-		(let ((kv (assq p inputs))
-		      )
-		  (hash-set! now p (rest kv))
-		  ))  in-ports)
+                (let ((kv (assq p inputs))
+                      )
+                  (hash-set! now p (rest kv))
+                  ))  in-ports)
     now
     ))
 
@@ -112,11 +115,11 @@
   (node-make-validate name proc in-ports out-ports locals)
 
   (node-make-node name
-		  in-ports
-		  out-ports
-		  locals
-		  proc
-		  #f)
+                  in-ports
+                  out-ports
+                  locals
+                  proc
+                  #f)
   )
 
 
@@ -140,41 +143,43 @@
       (write-to-OUT-ports (rest ports)
                           (rest values)
                           (NOW-add-to-now now
-					  (first ports)
-					  (first values)))
+                                          (first ports)
+                                          (first values)))
       ))
 
 
 ;; ----------------------------------------------------------------------------- step-leaf
 ;; a single flat list comes back: one value per OUT port, then one per local
 ;; 
-(define (step-leaf page path address node now tick)
+(define (step-leaf draft address node now tick)
 
-  (let* ((name        (node-name node))
-         (in-ports    (node-in-ports node))
-         (out-ports   (node-out-ports node))
-         (locals      (node-locals node))	 
-         (out-length  (length out-ports))
-         (node-proc   (node-step node))
-         (PREV        (make-PREV path address node))  ;; node's past
-         (first?      (coda:hash-empty? PREV))
-         (inputs      (read-IN-ports in-ports now))
-         (results     #f)
-         (good-length #f)
+  (let* ((name            (node-name node))
+         (in-ports        (node-in-ports node))
+         (out-ports       (node-out-ports node))
+         (locals          (node-locals node))        
+         (out-length      (length out-ports))
+         (local-length    (length locals))
+	 (expected-length (+ out-length local-length))
+         (node-proc       (node-step node))
+         (PREV            (make-PREV address node))  ;; node's past
+         (first?          (coda:hash-empty? PREV))
+         (inputs          (read-IN-ports in-ports now))
+         (results         #f)
+         (good-length     #f)
          )
 
     (set! results (node-proc inputs PREV first? tick)) ;; run !
     (set! good-length (and (list? results)
-                           (= (length results) (+ out-length (length locals)))))
+                           (= (length results) expected-length)))
 
     (if good-length
         (begin
-          (remember-locals! page address locals (drop results out-length))
+          (remember-locals! draft address locals (drop results out-length))
           (write-to-OUT-ports out-ports (take results out-length) now)
-	  )
-	(coda:raise-error 'NODE2 "node returned the wrong number of values"
-                  name out-ports locals (+ out-length (length locals)) results)
-	)
+          )
+        (coda:raise-error 'NODE2 "node returned the wrong number of values"
+                          name out-ports locals expected-length results)
+        )
     ))
 
 
@@ -233,17 +238,17 @@
   (network-make-validate name in-ports out-ports nodes)
 
   (let* ((wires     (build-wires in-ports out-ports nodes))
-	 (nums      (iota (length nodes)))
-	 (run-order (map (lambda (n node)
-			   (cons n node)
-			   ) nums 
-			     nodes))
+         (nums      (iota (length nodes)))
+         (run-order (map (lambda (n node)
+                           (cons n node)
+                           ) nums 
+                             nodes))
          )
     (network-make-network name
-			  in-ports
-			  out-ports
-			  run-order
-			  wires)
+                          in-ports
+                          out-ports
+                          run-order
+                          wires)
     )) 
 
 
@@ -254,31 +259,45 @@
   (if (null? ports)
       '()
       (cons (cons (first ports)
-		  (NOW-get-port-data now (first ports)))  
+                  (NOW-get-port-data now (first ports)))  
             (collect-data-from-OUT-ports (rest ports) now)) ;; recurse
       ))
 
 
+;; ----------------------------------------------------------------------------- child-address
+;;
+(define (child-address address index)
+  (append address (list index)))
+
+
+;; ----------------------------------------------------------------------------- holder-address
+;; the address of the instance that holds this one
+;;
+(define (holder-address address)
+  (drop-right address 1))
+
+
 ;; ----------------------------------------------------------------------------- step-node
 ;;
-(define (step-node page path entry now tick)
-  (let ((address (append path
-			 (list (first entry))))
-	)
-    (step-leaf page path address (rest entry) now tick)
-    ))
+(define (step-node draft address entry now tick)
+  (step-leaf draft
+             (child-address address (first entry))
+             (rest entry)
+             now
+             tick)
+  )
 
 
 ;; ----------------------------------------------------------------------------- step-nodes
 ;;
-(define (step-nodes page path run-order now tick)
+(define (step-nodes draft address run-order now tick)
 
   (if (null? run-order)
       now
-      (step-nodes page
-		  path
+      (step-nodes draft
+                  address
                   (rest run-order)
-                  (step-node page path (first run-order) now tick)
+                  (step-node draft address (first run-order) now tick)
                   tick)
       ))
 
@@ -286,25 +305,25 @@
 ;; ----------------------------------------------------------------------------- step-network
 ;; this is the public API
 ;;
-;; one instant of a network. the page is opened and closed here:
-;; every change the whole run makes goes into the page, and
+;; one instant of a network. the draft is opened and closed here:
+;; every change the whole run makes goes into the draft, and
 ;; the close commits them in one assignment
 ;;
 (define (step-network network inputs)
 
   (when stepping?
     (coda:raise-error 'STORE3
-		      "step-network: a step is already running; one close per instant"
-		      (network-name network))
+                      "step-network: a step is already running; one close per instant"
+                      (network-name network))
     )
 
-  (let ((path (list (network-name network)))
-	)
+  (let ((address (list (network-name network)))
+        )
     (set! stepping? #t)
 
     (dynamic-wind
       (lambda () #f)
-      (lambda () (network-step network path inputs))
+      (lambda () (network-step network address inputs))
       (lambda () (set! stepping? #f))
       )))
 
@@ -316,8 +335,8 @@
 
   (make-store instances ticks)
   store?
-  (instances store-instances)  ;; path -> (name -> value)
-  (ticks     store-ticks))     ;; path -> count
+  (instances store-instances)  ;; address -> (name -> value)
+  (ticks     store-ticks))     ;; address -> count
 
 (define (fresh-store)
   (make-store (make-hash-table 200)
@@ -326,29 +345,29 @@
 (define STORE (fresh-store))
 
 
-;; ------------------------------------------------------------------------- <page>
+;; ------------------------------------------------------------------------- <draft>
 ;; the instant's ledger. it belongs to ONE step: the step opens it,
-;; fills it, and the close merges it into the store. a page is
+;; fills it, and the close merges it into the store. a draft is
 ;; not a second store, nothing reads it
 ;;
-(define-record-type <page>
+(define-record-type <draft>
 
-  (make-page slots ticks)
-  page?
-  (slots page-slots)   ;; path -> (name -> value)
-  (ticks page-ticks))  ;; path -> count
+  (make-draft slots ticks)
+  draft?
+  (slots draft-slots)  ;; address -> (name -> value)
+  (ticks draft-ticks)) ;; address -> count
 
-(define (open-page)
-  (make-page (make-hash-table 200)
+(define (open-draft)
+  (make-draft (make-hash-table 200)
               (make-hash-table 200)))
 
 
 ;; --------------------------------------------------------------------------- get-instance-slots
 ;;
-(define (get-instance-slots path)
+(define (get-instance-slots address)
 
-  (let ((handle (hash-get-handle (store-instances STORE) path))
-	)
+  (let ((handle (hash-get-handle (store-instances STORE) address))
+        )
     (if handle
         (rest handle)
         (make-hash-table))
@@ -357,9 +376,9 @@
 
 ;; --------------------------------------------------------------------------- get-instance-tick
 ;;
-(define (get-instance-tick path)
+(define (get-instance-tick address)
 
-  (let ((handle (hash-get-handle (store-ticks STORE) path))
+  (let ((handle (hash-get-handle (store-ticks STORE) address))
         )
     (if handle
         (rest handle)
@@ -370,31 +389,31 @@
 ;; --------------------------------------------------------------------------- set-instance-tick!
 ;; queue the instance's next tick
 ;;
-(define (set-instance-tick! page path t)
-  (hash-set! (page-ticks page) path t) )
+(define (set-instance-tick! draft address t)
+  (hash-set! (draft-ticks draft) address t) )
 
 
-;; ------------------------------------------------------------------------- get-page-entry
-;; the instant's page for one instance, or #f if it holds nothing yet
+;; ------------------------------------------------------------------------- get-draft-entry
+;; the instant's draft for one instance, or #f if it holds nothing yet
 ;;
-(define (get-page-entry page path)
+(define (get-draft-entry draft address)
 
-  (let ((handle (hash-get-handle (page-slots page)
-				 path))
-	)
+  (let ((handle (hash-get-handle (draft-slots draft)
+                                 address))
+        )
     (and handle
          (rest handle))
     ))
 
 
-;; ------------------------------------------------------------------------- page-add-entry!
-;; a fresh empty entry for one instance, inserted in the page
+;; ------------------------------------------------------------------------- draft-add-entry!
+;; a fresh empty entry for one instance, inserted in the draft
 ;;
-(define (page-add-entry! page path)
+(define (draft-add-entry! draft address)
 
   (let ((entry (make-hash-table))
-	)
-    (hash-set! (page-slots page) path entry)
+        )
+    (hash-set! (draft-slots draft) address entry)
     entry
     ))
 
@@ -406,12 +425,8 @@
 
   (let* ((in-ports  (node-in-ports node))
          (out-ports (node-out-ports node))
-         (in-keys   (map (lambda (p)
-                           (cons 'IN p)
-                           ) in-ports))
-         (out-keys  (map (lambda (p)
-                           (cons 'OUT p)
-                           ) out-ports))
+         (in-keys   (map (lambda (p)  (cons 'IN p))  in-ports))
+         (out-keys  (map (lambda (p)  (cons 'OUT p)) out-ports))
          )
     (append in-keys out-keys)
     ))
@@ -421,24 +436,78 @@
 ;; every (LOCAL . name) the node declares
 ;;
 (define (node-local-keys node)
-
-  (map (lambda (l)
-		 (cons 'LOCAL l)
-		 ) (node-locals node))
+  (map (lambda (l) (cons 'LOCAL l)) (node-locals node))
   )
+
+
+;; ------------------------------------------------------------------------- hash-empty?
+;;
+(define (hash-empty? table)
+  (zero? (hash-fold (lambda (k v n) (+ n 1)) 0 table)))
+
+
+
+;; ------------------------------------------------------------------------- copy-table
+;; a copy of one hash table
+;;
+(define (copy-table table)
+
+  (let ((out (make-hash-table 200))
+	)
+    (hash-for-each (lambda (k v)
+		     (hash-set! out k v)
+		     ) table)
+    out))
+
+
+;; ------------------------------------------------------------------------- copy-table-entries
+;; a copy of the instances table, with every entry copied too
+;;
+(define (copy-table-entries table)
+
+  (let ((out (make-hash-table 200))
+	)
+    (hash-for-each (lambda (address entry)
+                     (hash-set! out address (copy-table entry)))
+                   table)
+    out))
+
+
+;; ------------------------------------------------------------------------- entry-get
+;; the entry at address, or #f
+;;
+(define (entry-get table address)
+
+  (let ((handle (hash-get-handle table address))
+	)
+    (and handle
+         (rest handle))
+    ))
+
+
+;; ------------------------------------------------------------------------- entry-add!
+;; a fresh empty entry, inserted at address
+;;
+(define (entry-add! table address)
+
+  (let ((entry (make-hash-table))
+	)
+    (hash-set! table address entry)
+    entry
+    ))
 
 
 ;; ----------------------------------------------------------------------------- make-PREV
 ;; this node's past: one entry for each port the node declares,
-;; from the slots of the instance that holds it, AND
+;; from the slots at the holder's address, AND
 ;; one for each local, from the slots at the leaf's own address
 ;;
-(define (make-PREV path address node)
+(define (make-PREV address node)
   (let* ((port-keys     (node-port-keys node))
          (local-keys    (node-local-keys node))
          (keys          (append port-keys local-keys))
-         (net-slots     (get-instance-slots path))     ;; the instance that holds the node
-         (leaf-slots    (get-instance-slots address))  ;; the leaf's own address
+         (net-slots     (get-instance-slots (holder-address address)))  ;; the instance that holds the node
+         (leaf-slots    (get-instance-slots address))                   ;; the leaf's own address
          (port-handles  (map (lambda (k) (hash-get-handle net-slots  (rest k))) port-keys))
          (local-handles (map (lambda (k) (hash-get-handle leaf-slots (rest k))) local-keys))
          (handles       (append port-handles local-handles))
@@ -465,59 +534,59 @@
     (if handle
         (rest handle)
         (coda:raise-error 'STORE2 "get-previous: bad port or local" port-direction sym)
-	)
+        )
     ))
 
 
 ;; ----------------------------------------------------------------------------- remember!
-;; queue every value NOW holds in the instance's own page
+;; queue every value NOW holds in the instance's own draft
 ;;
-(define (remember! page path now)
+(define (remember! draft address now)
 
-  (let ((entry (or (get-page-entry page path)
-                   (page-add-entry! page path)))
-	)
+  (let ((entry (or (get-draft-entry draft address)
+                   (draft-add-entry! draft address)))
+        )
     (hash-for-each (lambda (name value)
                      (hash-set! entry name value)
-		     ) now)
+                     ) now)
     ))
 
 
 ;; ----------------------------------------------------------------------------- remember-locals!
 ;;
-(define (remember-locals! page address locals vals)
+(define (remember-locals! draft address locals vals)
 
-  (let ((entry (or (get-page-entry page address)
-                   (page-add-entry! page address)))
-	)
+  (let ((entry (or (get-draft-entry draft address)
+                   (draft-add-entry! draft address)))
+        )
     (for-each (lambda (name value)
                 (hash-set! entry name value)
-		) locals vals)
+                ) locals vals)
     ))
 
 
 ;; ------------------------------------------------------------------------- close!
-;; close: copy the committed tables, merge the page into the
+;; close: copy the committed tables, merge the draft into the
 ;; copies, and swap the whole store in ONE assignment
 ;;
-(define (close! page)
+(define (close! draft)
 
   (let* ((instances (coda:copy-table-entries (store-instances STORE)))
          (ticks     (coda:copy-table         (store-ticks     STORE)))
-	 )
+         )
 
-    (hash-for-each (lambda (path entry)
-                     (let ((slots (or (coda:entry-get  instances path)
-                                      (coda:entry-add! instances path)))
+    (hash-for-each (lambda (address entry)
+                     (let ((slots (or (coda:entry-get  instances address)
+                                      (coda:entry-add! instances address)))
                            )
                        (hash-for-each (lambda (name value)
                                         (hash-set! slots name value))
                                       entry)))
-                   (page-slots page))
-    
-    (hash-for-each (lambda (path t)
-                     (hash-set! ticks path t))
-                   (page-ticks page))
+                   (draft-slots draft))
+
+    (hash-for-each (lambda (address t)
+                     (hash-set! ticks address t))
+                   (draft-ticks draft))
 
     (set! STORE (make-store instances ticks))  ;; CLOSE in one assignment
     ))
@@ -531,8 +600,8 @@
     (coda:raise-error 'STORE4 "reset-store!: a step is running; no reset during an instant"))
 
   (if name
-      (set! STORE (make-store (coda:drop-paths-by-name (store-instances STORE) name)
-                              (coda:drop-paths-by-name (store-ticks     STORE) name)))
+      (set! STORE (make-store (coda:drop-addresses-by-name (store-instances STORE) name)
+                              (coda:drop-addresses-by-name (store-ticks     STORE) name)))
       (set! STORE (fresh-store))
       )
   )
@@ -547,28 +616,28 @@
 ;; notice the name reversal: network<->step
 ;; this is the internal procedure
 ;;
-(define (network-step network path inputs)
+(define (network-step network address inputs)
 
-  (let* ((page  (open-page))                ;; this step's page
-         (tick   (get-instance-tick path))  ;; the instant, read once
+  (let* ((draft  (open-draft))                 ;; this step's draft
+         (tick   (get-instance-tick address))  ;; the instant, read once
          (NOW    #f)
          (final  #f)
          (output #f)
          )
 
     (set! NOW    (NOW-make (network-in-ports network) inputs))
-    (set! final  (step-nodes page
-			     path
+    (set! final  (step-nodes draft
+                             address
                              (network-nodes network)
                              NOW
                              tick))
     (set! output (collect-data-from-OUT-ports (network-out-ports network) final))
 
-    (remember! page path final)
-    (set-instance-tick! page path (+ 1 tick))
+    (remember! draft address final)
+    (set-instance-tick! draft address (+ 1 tick))
 
     ;; the close: commit only after the whole step has succeeded
-    (close! page)
+    (close! draft)
 
     output
     ))
@@ -601,7 +670,7 @@
 
   (when (coda:has-duplicate? (map car inputs))
     (coda:raise-error 'NOW2 "an input appears twice" (map car inputs)))
-  
+
   (for-each (lambda (p)
               (let ((kv (assq p inputs)))
                 (unless kv
@@ -644,7 +713,7 @@
 
   (when (coda:has-duplicate? locals)
     (coda:raise-error 'NODE3 "node repeats a local" name locals))
-  
+
   (when (coda:has-duplicate? in-ports)
     (coda:raise-error 'NODE3 "node repeats an IN port" name in-ports))
 
@@ -653,7 +722,7 @@
 
   (when (not (null? (filter (lambda (l) (memq l (append in-ports out-ports))) locals)))
     (coda:raise-error 'NODE3 "a local shares a name with a port" name locals))
-  
+
   (when (not (null? (filter (lambda (p) (memq p out-ports)) in-ports)))
     (coda:raise-error 'NODE3 "node declares a port on both sides" name in-ports out-ports))
   )
@@ -676,12 +745,12 @@
 
   (when stepping?
     (coda:raise-error 'STORE4 "network-make: a step is running; no construction during an instant"
-		 name))
+                      name))
 
   (for-each (lambda (v)
               (when (not (node? v))
                 (coda:raise-error 'NET0 "a nodes list holds nodes and subnets only" v)))
             nodes)
-  
+
   (coda:check-boundary-ports name in-ports out-ports)  
   )

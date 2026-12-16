@@ -151,8 +151,14 @@ The tick is an ordinary value handed to the node.
 * THE NODE OWNS NOTHING
 It is handed its inputs. It keeps nothing between instants.
 
+* A NODE IS PURE
+Node bodies are pure, and values are treated as immutable: a body reads its inputs, returns its outputs; because values never change, the STORE is a value, diffable and serializable. 
+
 * AN ADDRESS IS DERIVED
-An address is the toplenvel's name, then the index of each placement down the tree.
+An address is the top level's name, then the index of each instance down the tree.
+
+* THE ADDRESS IS THE IDENTITY
+An instance is an address and nothing else. Identity is derived like the address itself. The STORE is keyed by address alone.
 
 * ONE WRITER PER WIRE
 Every wire has exactly one writer: one port, or the boundary. Two writers are rejected.

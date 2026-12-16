@@ -185,7 +185,7 @@
          (out-length  (length out-ports))
          (node-proc   (node-step node))
          (PREV        (make-PREV address node))  ;; node's past
-         (first?      (coda:hash-empty? PREV))
+         (first?      (hash-empty? PREV))
          (inputs      (read-IN-ports in-ports now))
          (outputs     #f)
          (good-length #f)
@@ -424,15 +424,70 @@
 
   (let* ((in-ports  (node-in-ports node))
          (out-ports (node-out-ports node))
-         (in-keys   (map (lambda (p)
-                           (cons 'IN p)
-                           ) in-ports))
-         (out-keys  (map (lambda (p)
-                           (cons 'OUT p)
-                           ) out-ports))
+         (in-keys   (map (lambda (p)  (cons 'IN p))  in-ports))
+         (out-keys  (map (lambda (p)  (cons 'OUT p)) out-ports))	 
          )
     (append in-keys out-keys)
     ))
+
+
+;; ------------------------------------------------------------------------- hash-empty?
+;;
+(define (hash-empty? table)
+  (zero? (hash-fold (lambda (k v n) (+ n 1)) 0 table)))
+
+
+
+;; ------------------------------------------------------------------------- copy-table
+;; a copy of one hash table
+;;
+(define (copy-table table)
+
+  (let ((out (make-hash-table 200))
+	)
+    (hash-for-each (lambda (k v)
+		     (hash-set! out k v)
+		     ) table)
+    out))
+
+
+;; ------------------------------------------------------------------------- copy-table-entries
+;; a copy of the instances table, with every entry copied too
+;;
+(define (copy-table-entries table)
+
+  (let ((out (make-hash-table 200))
+	)
+    (hash-for-each (lambda (address entry)
+                     (hash-set! out address (copy-table entry)))
+                   table)
+    out))
+
+
+;; ------------------------------------------------------------------------- entry-get
+;; the entry at address, or #f
+;;
+(define (entry-get table address)
+
+  (let ((handle (hash-get-handle table address))
+	)
+    (and handle
+         (rest handle))
+    ))
+
+
+;; ------------------------------------------------------------------------- entry-add!
+;; a fresh empty entry, inserted at address
+;;
+(define (entry-add! table address)
+
+  (let ((entry (make-hash-table))
+	)
+    (hash-set! table address entry)
+    entry
+    ))
+
+
 
 
 ;; ----------------------------------------------------------------------------- make-PREV
@@ -491,13 +546,13 @@
 ;;
 (define (close! delta)
 
-  (let* ((instances (coda:copy-table-entries (store-instances STORE)))
-         (ticks     (coda:copy-table         (store-ticks     STORE)))
+  (let* ((instances (copy-table-entries (store-instances STORE)))
+         (ticks     (copy-table         (store-ticks     STORE)))
          )
 
     (hash-for-each (lambda (address entry)
-                     (let ((slots (or (coda:entry-get  instances address)
-                                      (coda:entry-add! instances address)))
+                     (let ((slots (or (entry-get  instances address)
+                                      (entry-add! instances address)))
                            )
                        (hash-for-each (lambda (name value)
                                         (hash-set! slots name value))
