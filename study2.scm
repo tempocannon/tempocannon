@@ -65,7 +65,7 @@
 (define (NOW-make in-ports inputs)
 
   (unless (NOW-make-validate in-ports inputs) #f)
-    
+  
   (let ((now (make-hash-table))
         )
     (for-each (lambda (p)
@@ -110,10 +110,10 @@
 
   (node-make-node name in-ports out-ports step)
   node?
-  (name      node-name)             ;; sym
-  (in-ports  node-in-ports)         ;; (sym ...)
-  (out-ports node-out-ports)        ;; (sym ...)
-  (step      node-step))            ;; proc: (inputs prev first? tick) -> (outputs)
+  (name      node-name)       ;; sym
+  (in-ports  node-in-ports)   ;; (sym ...)
+  (out-ports node-out-ports)  ;; (sym ...)
+  (step      node-step))      ;; proc: (inputs prev first? tick) -> (outputs)
 
 
 ;; ----------------------------------------------------------------------------- node-make
@@ -156,8 +156,8 @@
 
 ;; ----------------------------------------------------------------------------- step-leaf
 ;;
-(define (step-leaf path node now tick)
-    
+(define (step-leaf  node now tick)
+  
   (let* ((name        (node-name node))
          (in-ports    (node-in-ports node))
          (out-ports   (node-out-ports node))
@@ -287,11 +287,11 @@
 
   (network-make-network name in-ports out-ports nodes wires)
   network?
-  (name      network-name)           ;; sym
-  (in-ports  network-in-ports)       ;; (sym ...)
-  (out-ports network-out-ports)      ;; (sym ...)
-  (nodes     network-nodes)          ;; ((i . node) ...)  declared order
-  (wires     network-wires))         ;; hash name -> <wire>
+  (name      network-name)        ;; sym
+  (in-ports  network-in-ports)    ;; (sym ...)
+  (out-ports network-out-ports)   ;; (sym ...)
+  (nodes     network-nodes)       ;; ((i . node) ...)  declared order
+  (wires     network-wires))      ;; hash name -> <wire>
 
 
 ;; ----------------------------------------------------------------------------- network-make
@@ -332,20 +332,21 @@
 
 ;; ----------------------------------------------------------------------------- step-node
 ;;
-(define (step-node path node now tick)
-  (step-leaf path node now tick)
+(define (step-node  node now tick)
+  (step-leaf  node now tick)
   )
 
 
 ;; ----------------------------------------------------------------------------- step-nodes
 ;;
-(define (step-nodes path run-order now tick)
+(define (step-nodes  run-order now tick)
+
   (if (null? run-order)
       now
-      (step-nodes path
-                  (rest run-order)
-                  (step-node path (rest (first run-order)) now tick)
-                  tick)
+      (step-nodes 
+       (rest run-order)
+       (step-node  (rest (first run-order)) now tick)
+       tick)
       ))
 
 
@@ -353,14 +354,12 @@
 ;;
 (define* (step-network network inputs #:key (tick 0))
 
-  (let* ((path   #f) 
-         (NOW    #f)
+  (let* ((NOW    #f)
          (final  #f)
          (output #f)
          )
     (set! NOW    (NOW-make (network-in-ports network) inputs))
-    (set! final  (step-nodes path
-                             (network-nodes network)
+    (set! final  (step-nodes (network-nodes network)
                              NOW
                              tick))
     (set! output (collect-data-from-OUT-ports (network-out-ports network) final))
@@ -456,7 +455,7 @@
 
   (for-each (lambda (v)
               (when (not (node? v))
-                (coda:raise-error 'NET0 "a nodes list holds nodes and subnets only" v)))
+                (coda:raise-error 'NET0 "a nodes list holds nodes" v)))
             nodes)
 
   (check-boundary-ports name in-ports out-ports)

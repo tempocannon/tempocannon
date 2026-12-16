@@ -38,24 +38,24 @@
 ;;;  the node owns nothing
 ;;; 
 ;;;  STORE. the program's one mutable root. what survives the instant.
-;;;  two hashes keyed by path:
+;;;  two hashes keyed by address:
 ;;; 
-;;;  INSTANCES   path -> (name -> value)  last value each wire carried
-;;;  TICKS       path -> count            one instance's clock
+;;;  INSTANCES   address -> (name -> value)  last value each wire carried
+;;;  TICKS       address -> count            one instance's clock
 ;;; 
 ;;;  CLOCK: this clock is just a counter: an integer
-;;;  that begins at zero and counts up. one counter per path
+;;;  that begins at zero and counts up. one counter per address
 ;;; 
-;;;  A PAGE. during an instant ouput is written to a page
+;;;  DELTA. during an instant output is written to delta
 ;;; 
-;;;    page.slots   path -> (name -> value)   the values of this instant
-;;;    page.ticks   path -> count             the counts of this instant
+;;;    delta.slots  address -> (name -> value)   the values of this instant
+;;;    delta.ticks  address -> count             the counts of this instant
 ;;; 
-;;;  the page belongs to a STEP
+;;;  a delta belongs to a STEP
 ;;; 
 ;;;  CLOSE: while the instant runs, nothing writes to the STORE.
 ;;;  once the run is complete, the close copies the committed hashes,
-;;;  merges the page into the copies, and swaps the whole store in ONE
+;;;  merges the delta into the copies, and swaps the whole store in ONE
 ;;;  assignment.  the committed state is never half-written.
 ;;; 
 ;;;  one instant of a network:
@@ -68,13 +68,13 @@
 ;;;  and come back, keyed by the out-ports. nothing survives to the
 ;;;  next instant but the store.
 ;;; 
-;;;  WIRES in coda
+;;;  wires moved to coda
 ;;;
 
 (use-modules (srfi srfi-1)
              (srfi srfi-9)
-	     ((tempocannon coda) #:prefix coda:)
-	     )
+             ((tempocannon coda) #:prefix coda:)
+             )
 
 (define rest cdr)
 
@@ -84,14 +84,14 @@
 (define (NOW-make in-ports inputs)
 
   (NOW-make-validate in-ports inputs)
-    
+
   (let ((now (make-hash-table))
         )
     (for-each (lambda (p)
-		(let ((kv (assq p inputs))
-		      )
-		  (hash-set! now p (rest kv))
-		  ))  in-ports)
+                (let ((kv (assq p inputs))
+                      )
+                  (hash-set! now p (rest kv))
+                  ))  in-ports)
     now
     ))
 
@@ -143,10 +143,10 @@
   (node-make-validate name proc in-ports out-ports)
 
   (node-make-node name
-		  in-ports
-		  out-ports
-		  proc
-		  #f)
+                  in-ports
+                  out-ports
+                  proc
+                  #f)
   )
 
 
@@ -170,25 +170,23 @@
       (write-to-OUT-ports (rest ports)
                           (rest values)
                           (NOW-add-to-now now
-					  (first ports)
-					  (first values)))
+                                          (first ports)
+                                          (first values)))
       ))
 
 
 ;; ----------------------------------------------------------------------------- step-leaf
-;; a leaf takes no page: nodes never touch history.  the page stays
-;; with the step that opened it
 ;;
-(define (step-leaf path node now tick)
+(define (step-leaf address node now tick)
 
-  (let* ((name       (node-name node))
-         (in-ports   (node-in-ports node))
-         (out-ports  (node-out-ports node))
-         (out-length (length out-ports))
-         (node-proc  (node-step node))
-         (PREV       (make-PREV path node))  ;; node's past
-         (first?     (coda:hash-empty? PREV))
-         (inputs     (read-IN-ports in-ports now))
+  (let* ((name        (node-name node))
+         (in-ports    (node-in-ports node))
+         (out-ports   (node-out-ports node))
+         (out-length  (length out-ports))
+         (node-proc   (node-step node))
+         (PREV        (make-PREV address node))  ;; node's past
+         (first?      (coda:hash-empty? PREV))
+         (inputs      (read-IN-ports in-ports now))
          (outputs     #f)
          (good-length #f)
          )
@@ -257,17 +255,17 @@
   (network-make-validate name in-ports out-ports nodes)
 
   (let* ((wires     (build-wires in-ports out-ports nodes))
-	 (nums      (iota (length nodes)))
-	 (run-order (map (lambda (n node)
-			   (cons n node)
-			   ) nums 
-			     nodes))
+         (nums      (iota (length nodes)))
+         (run-order (map (lambda (n node)
+                           (cons n node)
+                           ) nums 
+                             nodes))
          )
     (network-make-network name
-			  in-ports
-			  out-ports
-			  run-order
-			  wires)
+                          in-ports
+                          out-ports
+                          run-order
+                          wires)
     )) 
 
 
@@ -278,27 +276,27 @@
   (if (null? ports)
       '()
       (cons (cons (first ports)
-		  (NOW-get-port-data now (first ports)))  
+                  (NOW-get-port-data now (first ports)))  
             (collect-data-from-OUT-ports (rest ports) now)) ;; recurse
       ))
 
 
 ;; ----------------------------------------------------------------------------- step-node
 ;;
-(define (step-node path node now tick)
-  (step-leaf path node now tick)
+(define (step-node address node now tick)
+  (step-leaf address node now tick)
   )
 
 
 ;; ----------------------------------------------------------------------------- step-nodes
 ;;
-(define (step-nodes path run-order now tick)
+(define (step-nodes address run-order now tick)
 
   (if (null? run-order)
       now
-      (step-nodes path
+      (step-nodes address
                   (rest run-order)
-                  (step-node path (rest (first run-order)) now tick)
+                  (step-node address (rest (first run-order)) now tick)
                   tick)
       ))
 
@@ -306,25 +304,25 @@
 ;; ----------------------------------------------------------------------------- step-network
 ;; this is the public API
 ;;
-;; one instant of a network. the page is opened and closed here:
-;; every change the whole run makes goes into the page, and
+;; one instant of a network. the delta is opened and closed here:
+;; every change the whole run makes goes into the delta, and
 ;; the close commits them in one assignment
 ;;
 (define (step-network network inputs)
 
   (when stepping?
     (coda:raise-error 'STORE3
-		      "step-network: a step is already running; one close per instant"
-		      (network-name network))
+                      "step-network: a step is already running; one close per instant"
+                      (network-name network))
     )
 
-  (let ((path (list (network-name network)))
-	)
+  (let ((address (list (network-name network)))
+        )
     (set! stepping? #t)
 
     (dynamic-wind
       (lambda () #f)
-      (lambda () (network-step network path inputs))
+      (lambda () (network-step network address inputs))
       (lambda () (set! stepping? #f))
       )))
 
@@ -336,8 +334,8 @@
 
   (make-store instances ticks)
   store?
-  (instances store-instances)  ;; path -> (name -> value)
-  (ticks     store-ticks))     ;; path -> count
+  (instances store-instances)  ;; address -> hash:name -> value
+  (ticks     store-ticks))     ;; address -> count
 
 (define (fresh-store)
   (make-store (make-hash-table 200)
@@ -346,29 +344,29 @@
 (define STORE (fresh-store))
 
 
-;; ------------------------------------------------------------------------- <page>
-;; the instant's ledger. it belongs to ONE step: the step opens it,
-;; fills it, and the close merges it into the store. a page is
+;; ------------------------------------------------------------------------- <delta>
+;; a delta belongs to ONE step: the step opens it,
+;; fills it, and the close merges it into the store. a delta is
 ;; not a second store, nothing reads it
 ;;
-(define-record-type <page>
+(define-record-type <delta>
 
-  (make-page slots ticks)
-  page?
-  (slots page-slots)   ;; path -> (name -> value)
-  (ticks page-ticks))  ;; path -> count
+  (make-delta slots ticks)
+  delta?
+  (slots delta-slots)  ;; address -> hash:name -> value
+  (ticks delta-ticks)) ;; address -> count
 
-(define (open-page)
-  (make-page (make-hash-table 200)
+(define (open-delta)
+  (make-delta (make-hash-table 200)
               (make-hash-table 200)))
 
 
 ;; --------------------------------------------------------------------------- get-instance-slots
 ;;
-(define (get-instance-slots path)
+(define (get-instance-slots address)
 
-  (let ((handle (hash-get-handle (store-instances STORE) path))
-	)
+  (let ((handle (hash-get-handle (store-instances STORE) address))
+        )
     (if handle
         (rest handle)
         (make-hash-table))
@@ -377,9 +375,9 @@
 
 ;; --------------------------------------------------------------------------- get-instance-tick
 ;;
-(define (get-instance-tick path)
+(define (get-instance-tick address)
 
-  (let ((handle (hash-get-handle (store-ticks STORE) path))
+  (let ((handle (hash-get-handle (store-ticks STORE) address))
         )
     (if handle
         (rest handle)
@@ -390,31 +388,31 @@
 ;; --------------------------------------------------------------------------- set-instance-tick!
 ;; queue the instance's next tick
 ;;
-(define (set-instance-tick! page path t)
-  (hash-set! (page-ticks page) path t) )
+(define (set-instance-tick! delta address t)
+  (hash-set! (delta-ticks delta) address t) )
 
 
-;; ------------------------------------------------------------------------- get-page-entry
-;; the instant's page for one instance, or #f if it holds nothing yet
+;; ------------------------------------------------------------------------- get-delta-entry
+;; the instant's delta for one instance, or #f if it holds nothing yet
 ;;
-(define (get-page-entry page path)
+(define (get-delta-entry delta address)
 
-  (let ((handle (hash-get-handle (page-slots page)
-				 path))
-	)
+  (let ((handle (hash-get-handle (delta-slots delta)
+                                 address))
+        )
     (and handle
          (rest handle))
     ))
 
 
-;; ------------------------------------------------------------------------- page-add-entry!
-;; a fresh empty entry for one instance, inserted in the page
+;; ------------------------------------------------------------------------- delta-add-entry!
+;; a fresh empty entry for one instance, inserted in the delta
 ;;
-(define (page-add-entry! page path)
+(define (delta-add-entry! delta address)
 
   (let ((entry (make-hash-table))
-	)
-    (hash-set! (page-slots page) path entry)
+        )
+    (hash-set! (delta-slots delta) address entry)
     entry
     ))
 
@@ -439,13 +437,13 @@
 
 ;; ----------------------------------------------------------------------------- make-PREV
 ;;
-(define (make-PREV path node)
+(define (make-PREV address node)
 
   (let* ((keys    (node-port-keys node))
-         (slots   (get-instance-slots path))
+         (slots   (get-instance-slots address))
          (handles (map (lambda (k)
                          (hash-get-handle slots (rest k))
-                       )
+                         )
                        keys))
          )
     (if (memq #f handles)
@@ -470,45 +468,45 @@
     (if handle
         (rest handle)
         (coda:raise-error 'STORE2 "get-previous: bad port" port-direction sym)
-	)
+        )
     ))
 
 
 ;; ----------------------------------------------------------------------------- remember!
-;; queue every value NOW holds in the instance's own page
+;; queue every value NOW holds in the instance's own delta
 ;;
-(define (remember! page path now)
+(define (remember! delta address now)
 
-  (let ((entry (or (get-page-entry page path)
-                   (page-add-entry! page path)))
-	)
+  (let ((entry (or (get-delta-entry delta address)
+                   (delta-add-entry! delta address)))
+        )
     (hash-for-each (lambda (name value)
                      (hash-set! entry name value))
                    now)))
 
 
 ;; ------------------------------------------------------------------------- close!
-;; close: copy the committed tables, merge the page into the
+;; close: copy the committed tables, merge the delta into the
 ;; copies, and swap the whole store in ONE assignment
 ;;
-(define (close! page)
+(define (close! delta)
 
   (let* ((instances (coda:copy-table-entries (store-instances STORE)))
          (ticks     (coda:copy-table         (store-ticks     STORE)))
-	 )
+         )
 
-    (hash-for-each (lambda (path entry)
-                     (let ((slots (or (coda:entry-get  instances path)
-                                      (coda:entry-add! instances path)))
+    (hash-for-each (lambda (address entry)
+                     (let ((slots (or (coda:entry-get  instances address)
+                                      (coda:entry-add! instances address)))
                            )
                        (hash-for-each (lambda (name value)
                                         (hash-set! slots name value))
-                                      entry)))
-                   (page-slots page))
-    
-    (hash-for-each (lambda (path t)
-                     (hash-set! ticks path t))
-                   (page-ticks page))
+                                      entry)
+		       )) (delta-slots delta))
+
+    (hash-for-each (lambda (address t)
+                     (hash-set! ticks address t))
+                   (delta-ticks delta))
 
     (set! STORE (make-store instances ticks))  ;; CLOSE in one assignment
     ))
@@ -522,24 +520,24 @@
     (coda:raise-error 'STORE4 "reset-store!: a step is running; no reset during an instant"))
 
   (if name
-      (set! STORE (make-store (drop-paths (store-instances STORE) name)
-                              (drop-paths (store-ticks     STORE) name)))
+      (set! STORE (make-store (drop-addresses-by-name (store-instances STORE) name)
+                              (drop-addresses-by-name (store-ticks     STORE) name)))
       (set! STORE (fresh-store))
       )
   )
 
 
-;; ------------------------------------------------------------------------- drop-paths
-;; a new table, but without paths that begin with, "name"
-;; all paths begin with their toplevel name, so: one name = one tree
+;; ------------------------------------------------------------------------- drop-addresses-by-name
+;; a new table, but without addresses that begin with, "name"
+;; all addresses begin with their toplevel name, so: one name = one tree
 ;;
-(define (drop-paths table name)
+(define (drop-addresses-by-name table name)
 
   (let ((out (make-hash-table 200))
-	)
-    (hash-for-each (lambda (path value)
-                     (unless (eq? (car path) name)
-                       (hash-set! out path value)))
+        )
+    (hash-for-each (lambda (address value)
+                     (unless (eq? (car address) name)
+                       (hash-set! out address value)))
                    table)
     out))
 
@@ -550,29 +548,29 @@
 
 ;; ----------------------------------------------------------------------------- network-step
 ;; notice the name reversal: network<->step
-;; this is the internal procedure
+;; this is the internal procedure NOT the public api
 ;;
-(define (network-step network path inputs)
+(define (network-step network address inputs)
 
-  (let* ((page  (open-page))                ;; this step's page
-         (tick   (get-instance-tick path))  ;; the instant, read once
+  (let* ((delta  (open-delta))                 
+         (tick   (get-instance-tick address))  
          (NOW    #f)
          (final  #f)
          (output #f)
          )
 
     (set! NOW    (NOW-make (network-in-ports network) inputs))
-    (set! final  (step-nodes path
+    (set! final  (step-nodes address
                              (network-nodes network)
                              NOW
                              tick))
     (set! output (collect-data-from-OUT-ports (network-out-ports network) final))
 
-    (remember! page path final)
-    (set-instance-tick! page path (+ 1 tick))
+    (remember! delta address final)
+    (set-instance-tick! delta address (+ 1 tick))
 
     ;; the close: commit only after the whole step has succeeded
-    (close! page)
+    (close! delta)
 
     output
     ))
@@ -605,7 +603,7 @@
 
   (when (coda:has-duplicate? (map car inputs))
     (coda:raise-error 'NOW2 "an input appears twice" (map car inputs)))
-  
+
   (for-each (lambda (p)
               (let ((kv (assq p inputs)))
                 (unless kv
@@ -668,12 +666,12 @@
 
   (when stepping?
     (coda:raise-error 'STORE4 "network-make: a step is running; no construction during an instant"
-		 name))
+                      name))
 
   (for-each (lambda (v)
               (when (not (node? v))
                 (coda:raise-error 'NET0 "a nodes list holds nodes and subnets only" v)))
             nodes)
-  
+
   (coda:check-boundary-ports name in-ports out-ports)  
   )

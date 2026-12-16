@@ -48,7 +48,7 @@
 ;;;  SUBNET2 subnet               an alias appears more than once in one subnet's ports
 ;;;  SUBNET3 subnet               an alias is not a symbol
 ;;;  NOW0    NOW-make             a declared IN port has no input
-;;;  NOW1    now-get-port-data    unbound name, at a path
+;;;  NOW1    NOW-get-port-data    unbound name
 ;;;  NOW2    NOW-make             an input no IN port declares, or given twice
 ;;;  STORE1  get-previous         port-direction must be 'IN, 'OUT or 'LOCAL
 ;;;  STORE2  get-previous         bad port or local: undeclared, or read
@@ -83,6 +83,7 @@
 	    copy-table-entries
 	    entry-get
 	    entry-add!
+	    drop-addresses-by-name	    
 	    ))
 
 (define rest cdr)
@@ -215,18 +216,18 @@
 
   (let ((out (make-hash-table 200))
 	)
-    (hash-for-each (lambda (path entry)
-                     (hash-set! out path (copy-table entry)))
+    (hash-for-each (lambda (address entry)
+                     (hash-set! out address (copy-table entry)))
                    table)
     out))
 
 
 ;; ------------------------------------------------------------------------- entry-get
-;; the entry at path, or #f
+;; the entry at address, or #f
 ;;
-(define (entry-get table path)
+(define (entry-get table address)
 
-  (let ((handle (hash-get-handle table path))
+  (let ((handle (hash-get-handle table address))
 	)
     (and handle
          (rest handle))
@@ -234,13 +235,27 @@
 
 
 ;; ------------------------------------------------------------------------- entry-add!
-;; a fresh empty entry, inserted at path
+;; a fresh empty entry, inserted at address
 ;;
-(define (entry-add! table path)
+(define (entry-add! table address)
 
   (let ((entry (make-hash-table))
 	)
-    (hash-set! table path entry)
+    (hash-set! table address entry)
     entry
     ))
 
+
+;; ------------------------------------------------------------------------- drop-addresses-by-name
+;; a new table, but without addresses that begin with, "name"
+;; all addresses begin with their toplevel name, so: one name = one tree
+;;
+(define (drop-addresses-by-name table name)
+
+  (let ((out (make-hash-table 200))
+	)
+    (hash-for-each (lambda (address value)
+                     (unless (eq? (car address) name)
+                       (hash-set! out address value)))
+                   table)
+    out))

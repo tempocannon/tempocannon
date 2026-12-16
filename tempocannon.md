@@ -79,7 +79,7 @@ Nope. Not allowed. Loop means circular wiring: A waits on B while B waits on A, 
 
 Yes! That is how a counter exists. The counter's body is:
 ```
-    (if first? 0 (+ (get-previous prev 'OUT 'n) 1))
+	(if first? 0 (+ (get-previous prev 'OUT 'n) 1))
 ```
 It reads what it wrote last instant, from the STORE, not from NOW.
 Nothing waits on anything in this instant, so the wiring sees no cycle.
@@ -88,7 +88,7 @@ a loop through the past is not a loop at all.
 
 ---
 
-* Is every node handed its whole past? *
+* Is every node handed its whole past? 
 
 Yes! And more than that. It receives the last value of every wire it touches: its own OUT ports, and its IN ports too. A wire it does not touch does not exist in its past. Therefore, if one node wants to know another node's past, it must declare that wire as an IN port first.
 
@@ -101,7 +101,7 @@ Yes, but there is a cost. This code remembers the last value of every wire, whet
 
 By contrast, Lustre is a compiled language, and it reaches the past through an operator built into the language: "PRE"
 ```
-    count = 0 -> PRE (count + 1)
+	count = 0 -> PRE (count + 1)
 ```
 You can refer to the past anywhere you want, but you must use "PRE", every time, in the text. That visibility is what makes causality provable. Lustre's compiler proves, syntactically, that every dependency cycle is cut by a delay: a cycle is legal exactly when it contains a "PRE". The proof is only possible because the delay is visible in the text.
 
@@ -122,14 +122,13 @@ What survives is the STORE: before NOW dies, every wire records what it carried.
 
 * What is the STORE?
 
-The STORE is the program's mutable root. It holds three hashes, keyed by path; INSTANCES, TICKS, and IDENTITY-TOKENS.
-- INSTANCES        path -> (name -> value)   the last value each wire carried  
-- TICKS            path -> count             one instance's clock  
-- IDENTITY-TOKENS  path -> identity-token    the record each instance was issued against  
+The STORE is the program's mutable root. It holds two hashes, keyed by address; INSTANCES and TICKS.
+- INSTANCES        address -> (name -> value)   the last value each wire carried  
+- TICKS            address -> count             one instance's clock  
 
-While the instant runs, nothing writes to the STORE. The instant writes nowhere but its page. Every change is queued there, and nowhere else. Once the network run is complete, the close copies the committed hashes, merges the page into the copies, and swaps the whole STORE in ONE assignment.
+While the instant runs, nothing writes to the STORE. The instant writes nowhere but its draft. Every change is queued there, and nowhere else. Once the network run is complete, the close copies the committed hashes, merges the draft into the copies, and swaps the whole STORE in ONE assignment.
 
-If the step fails, the committed hashes are untouched, and the page dies with the step. The old STORE is whole forever: a value, diffable, serializable.
+If the step fails, the committed hashes are untouched, and the draft dies with the step. The old STORE is whole forever: a value, diffable, serializable.
 
 ---
 
@@ -137,31 +136,31 @@ If the step fails, the committed hashes are untouched, and the page dies with th
 
 Understand, this clock is just a counter: an integer that begins at zero and counts up. An instance with nothing in the STORE is at instant zero.
 
-Each instance has its own counter. A parent's instant and a child's instant are two counters. The parent's tick is not the child's business. And they cannot drift apart: the close commits every slot, every tick and every identity-token together, or nothing; so one tree is one clock, though no clock runs it.
+Each instance has its own counter. A parent's instant and a child's instant are two counters. The parent's tick is not the child's business. And they cannot drift apart: the close commits every slot and every tick together, or nothing; so one tree is one clock, though no clock runs it.
 
 And understand this: the machinery NEVER needs it! 'first?' asks the STORE whether there is a past; it never asks the clock. Nothing in the wiring reads the instant. It is included for practical reasons; it is the first thing anyone will want: a simple ordinary counter.
 
 ---
 
-**A PORT IS A NAME**
+* A PORT IS A NAME
 Same name, same wire. A name holds one value per instant.
 
-**TIME IS AN ARGUMENT**
+* TIME IS AN ARGUMENT
 The tick is an ordinary value handed to the node.
 
-**THE NODE OWNS NOTHING**
+* THE NODE OWNS NOTHING
 It is handed its inputs. It keeps nothing between instants.
 
-**AN ADDRESS IS DERIVED**
-An address is a path: the toplevel's name, then the index of each subnet down the tree; derived, not issued.
+* AN ADDRESS IS DERIVED
+An address is the toplenvel's name, then the index of each placement down the tree.
 
-**ONE WRITER PER WIRE**
+* ONE WRITER PER WIRE
 Every wire has exactly one writer: one port, or the boundary. Two writers are rejected.
 
-**THE WIRING HAS NO CYCLES**
+* THE WIRING HAS NO CYCLES
 Declared wiring cycles are rejected; feedback stays inside a single node's procedure. Every declared IN port has a current value written earlier in the same instant, or supplied as a network input. PREV is separate and does not remove any current dependency.
 
-**A NETWORK IS A NODE**
+* A NETWORK IS A NODE
 A network placed in a parent as a subnet is a node, and every rule holds at every level.
 
 ---
@@ -238,11 +237,11 @@ A wire is a named channel in a network: the name it carries, and every port that
 
 Study No. 3 adds memory: the STORE.
 
-The STORE is the program's one mutable root, keyed by path; it holds two hashes: INSTANCES, path -> (name -> value), the last value each wire carried, and TICKS, path -> count, one instance's clock. A third hash, IDENTITY-TOKENS, arrives in Study No. 4.
+The STORE is the program's one mutable root, keyed by address; it holds two hashes: INSTANCES, address -> (name -> value), the last value each wire carried, and TICKS, address -> count, one instance's clock. In Study No. 3 there is one address, the toplevel's name, held in a list.
 
 Every node is now handed its past: PREV, keyed by (direction . port), the last value of each port the node declares, at the address of the instance that holds it; and first?, true exactly when the wires have no memory yet (PREV came back empty). The node reads its own last values with get-previous, and seeds its first instant under first?.
 
-The instant writes nowhere but the page: the close copies the committed hashes, merges the page into the copies, and swaps the whole STORE in ONE assignment; every wire's last value is recorded once for the whole network, or nothing if the instant failed. Nothing reads the page: PREV and the clock are read from the committed hashes. A step may not run inside a step, and construction and reset wait for the close.
+The instant writes nowhere but the draft: the close copies the committed hashes, merges the draft into the copies, and swaps the whole STORE in ONE assignment; every wire's last value is recorded once for the whole network, or nothing if the instant failed. Nothing reads the draft: PREV and the clock are read from the committed hashes. A step may not run inside a step, and construction and reset wait for the close.
 
 ---
 
@@ -255,7 +254,9 @@ The node declares its locals; the STORE keeps them. The procedure stays pure: it
 To keep a local unchanged, return its previous value.   
 A local is seeded like an OUT port, under first?: there are no declared initial values, so PREV stays whole, or empty.
 
-A leaf that declares locals is an instance: its locals live in INSTANCES at the leaf's own address, the network's path with the leaf's index appended. The index is the leaf's place among the network's declared nodes, the same component a subnet's address uses; one index is one placement, so a leaf's address and a subnet's address never collide. The leaf keeps no tick and no identity-token of its own: it runs on its network's tick, and the record that holds it answers for it.
+A leaf that declares locals is an instance: its locals live in INSTANCES at the leaf's own address, the network's address with the leaf's index appended; derived, not issued. The index is the leaf's place among the network's declared nodes; one index is one placement, so no two placements share an address. The leaf keeps no tick of its own: it runs on its network's tick.
+
+One concept, one name: every address is computed, never passed alongside another. child-address appends an index; holder-address drops it. PREV reads two addresses: the ports from the holder's address, where the network keeps its wires, and the locals from the leaf's own address.
 
 A network declares no locals: its inner wires are its locals. Locals do NOT break a wiring cycle: every declared IN port is still read from NOW before the body runs.
 
@@ -263,15 +264,23 @@ A network declares no locals: its inner wires are its locals. Locals do NOT brea
 
 ## Study No. 5: the schedule is derived
 
-The child's address is derived, not issued: the parent's path with the child's index appended; the run threads the path down the schedule as it descends, and nothing is issued, stored, or remembered. Construction now derives the run order from the wiring itself; the schedule, the Wrath of Kahn; and refuses any unbroken loop.
+Construction now derives the run order from the wiring itself; the schedule, the Wrath of Kahn: start from the boundary's IN ports, and repeatedly take the first entry whose IN ports are all available; its OUT ports become available in turn. The author declares the nodes in any order; the network runs them in the order the wiring demands.
+
+The schedule is a list of entries (index . node). The index is the node's place among the DECLARED nodes, not its place in the run: it is the address component the run threads down, so a leaf's address does not move when the schedule does.
+
+No ready entry while entries remain: an unbroken loop in the declared wiring, rejected at construction. A name read but never written leaves its reader never ready, so it is rejected the same way.
 
 ---
 
 ## Study No. 6: a network is a node
 
-A network placed inside another network is a node: the placement is called a subnet. The subnet declares the ports the parent sees. The child runs one instant of its own inside the parent's instant: its own slots, its own tick, its own past, at its own address.
+A network placed inside another network is a node: the placement is called a subnet. The subnet declares the ports the parent sees: the network's own names, or aliases given position for position. The parent wires the alias; the network keeps its own names. The child runs one instant of its own inside the parent's instant: its own slots, its own tick, its own past, at its own address.
 
-The STORE keeps a third hash, IDENTITY-TOKENS: every instance remembers the record it was issued against, and every step compares, once at the toplevel and once per subnet it runs. A name whose slots were written by a different record is rejected: the name moved. Reset the STORE, or rename the new record.
+A subnet's address is derived like a leaf's: the parent's address with the subnet's index appended. Two placements of one network are two addresses, two pasts.
+
+ONE protocol, run-instant, serves every depth: the toplevel and each subnet are both its callers. The draft is opened once, at the toplevel, and threaded down; every depth queues its changes there. The close is NOT part of the protocol: whoever opened the draft closes it. One instant, one close, at the root.
+
+A subnet is an alias adapter and nothing more: it translates the parent's aliases into the child's own names on the way in, and the child's own names back into aliases on the way out. The machine never sees an alias.
 
 ---
 
@@ -286,7 +295,7 @@ The STORE keeps a third hash, IDENTITY-TOKENS: every instance remembers the reco
 ;;; mount is its own index, its own address, its own past.  one index
 ;;; is one mount, so no two components share an address.
 ;;;
-;;; from Study No. 4, a network mounted inside another network is a
+;;; from Study No. 6, a network mounted inside another network is a
 ;;; component like a node: the mount binds the child's boundary
 ;;; formals to the parent's wires.  the child runs one instant of its
 ;;; own inside the parent's instant: its own slots, its own tick, its
@@ -298,19 +307,22 @@ The STORE keeps a third hash, IDENTITY-TOKENS: every instance remembers the reco
 ## GLOSSARY
 
 **address:**    
-An address is a path: the toplevel's name, then the index of each subnet down the tree, and last, for a leaf that keeps locals, the leaf's index; derived, not issued. Two placements of the same network are two different paths. Every slot, tick and identity-token in the STORE is keyed by path.
+The toplevel's name, then the index of each subnet down the tree, and last, for a leaf that keeps locals, the leaf's index; derived, not issued. Two placements of the same network are two different addresses. Every slot and tick in the STORE is keyed by address. A placement's holder is its address without the last index.
 
 **arrow:**    
 Lustre's initialization operator; a -> b yields a's first value, then b forever after. We use 'first?' to do this.
 
 **clock:**    
-Understand, this clock is just a counter: an integer that begins at zero and counts up. Each instance counts its own: one counter per path, read once per step. A leaf that keeps locals is an instance without a counter: it runs on its network's tick. No driver runs the program; the caller drives: it hands in inputs and gets back outputs. 'first?' asks the STORE whether there is a past; it never asks the clock.
+Understand, this clock is just a counter: an integer that begins at zero and counts up. Each instance counts its own: one counter per address, read once per step. A leaf that keeps locals is an instance without a counter: it runs on its network's tick. No driver runs the program; the caller drives: it hands in inputs and gets back outputs. 'first?' asks the STORE whether there is a past; it never asks the clock.
 
 **close:**    
-The step's one commit: copy the committed hashes, merge the page into the copies, and swap the whole STORE in ONE assignment. The close is the root's: one step has one close.
+The step's one commit: copy the committed hashes, merge the draft into the copies, and swap the whole STORE in ONE assignment. The close is the root's: one step has one close.
 
 **delay:**    
 A delay node; y is x's previous value; Lustre's y = 0 -> PRE x. It reads its own IN port's past.
+
+**draft:**    
+The instant's changes: slots and ticks, queued by address. A draft belongs to a step, not the program: step-network opens it, every depth writes there and nowhere else, nothing reads it, and it dies with a failed step.
 
 **first?:**    
 The boolean a node receives, true exactly when the node has no memory yet (PREV came back empty): no wire it touches and no local it keeps has a past. It is the initialization hook that stands in for Lustre's arrow operator.
@@ -319,22 +331,19 @@ The boolean a node receives, true exactly when the node has no memory yet (PREV 
 An in-port is a name a node reads this instant from NOW; an out-port is a name a node writes its outputs to. Each name is a wire, and the wire remembers the value at an address.
 
 **instance:**    
-One placed record with a past: a network run at a path, or a leaf that keeps locals at the leaf's own address — the network's path with the leaf's index appended. The slots hold the last value each wire carried, or each local held. A leaf keeps no tick and no identity-token of its own: it runs on its network's tick, and the record that holds it answers for it.
+One placed record with a past: a network run at an address, or a leaf that keeps locals at the leaf's own address — the network's address with the leaf's index appended. The slots hold the last value each wire carried, or each local held. A leaf keeps no tick of its own: it runs on its network's tick.
 
 **local:**    
-A name a node declares that never leaves the node. Not a wire: no other node reads it, no network sees it, the schedule ignores it, and it never enters NOW. The node writes it every instant — one value per local, after its OUT ports, in the flat return list — and the STORE keeps it at the leaf's own address. The next instant it comes back in PREV under (LOCAL . name). To keep a local unchanged, return its previous value. A leaf that declares locals is an instance; it keeps no tick and no identity-token, and the record that holds it answers for it.
+A name a node declares that never leaves the node. Not a wire: no other node reads it, no network sees it, the schedule ignores it, and it never enters NOW. The node writes it every instant — one value per local, after its OUT ports, in the flat return list — and the STORE keeps it at the leaf's own address. The next instant it comes back in PREV under (LOCAL . name). To keep a local unchanged, return its previous value. A leaf that declares locals is an instance; it keeps no tick of its own.
 
 **network:**    
-A named node built from nodes and subnets: it declares boundary ports, is wired by shared names, and is checked once at construction; one writer per wire, no name read without a writer, every declared port read and written, no loop; and then carries its derived schedule. The record is a definition: the STORE holds no data for it until it steps. It is itself a node, and may be placed as a subnet. It declares no locals: its inner wires are its locals.
+A named node built from nodes and subnets: it declares boundary ports, is wired by shared names, and is checked once at construction; one writer per wire, no loop, and no name read without a writer; and then carries its derived schedule. The record is a definition: the STORE holds no data for it until it steps. It is itself a node, and may be placed as a subnet. It declares no locals: its inner wires are its locals.
 
 **node:**    
 A unit of computation, a stream transformer. It declares its ports and locals and carries a step procedure that takes (inputs prev first? tick) and returns one value per out-port then one per local; it never keeps state of its own — even a local is kept for it by the STORE — and never sees the STORE.
 
 **NOW:**    
-Every name's value at this instant (name . value) pairs. Built fresh each instant from the caller's inputs and grown as nodes write their out-ports; nothing survives to the next instant: remember! queues each name's value in the page, and the close merges the page into the STORE. A local never enters NOW: it is queued straight to the page, at the leaf's own address.
-
-**page:**    
-The instant's data: slots, ticks and identity-tokens, queued by path. A page belongs to a step, not the program: step-network opens it, the instant writes nowhere else, nothing reads it, and it dies with a failed step.
+Every name's value at this instant (name . value) pairs. Built fresh each instant from the caller's inputs and grown as nodes write their out-ports; nothing survives to the next instant: remember! queues each name's value in the draft, and the close merges the draft into the STORE. A local never enters NOW: it is queued straight to the draft, at the leaf's own address.
 
 **port:**    
 A name (symbol) that a node or network declares, through which data flows. A network declares ports the same way a node does.
@@ -343,22 +352,25 @@ A name (symbol) that a node or network declares, through which data flows. A net
 Lustre's operator for the previous value of a stream (y = PRE x). This library never implements it; instead each node is handed its own past, rebuilt from the wires.
 
 **PREV:**    
-The past a node receives, holding the last value of every port it declares and every local it keeps, keyed by (direction . name) pairs — direction one of IN, OUT, LOCAL. REBUILT each instant from two addresses: the ports from the slots of the instance that holds the node, the locals from the slots at the leaf's own address; empty at the first instant.
+The past a node receives, holding the last value of every port it declares and every local it keeps, keyed by (direction . name) pairs — direction one of IN, OUT, LOCAL. REBUILT each instant from two addresses: the ports from the slots at the holder's address, the locals from the slots at the leaf's own address; empty at the first instant.
+
+**run-instant:**    
+THE protocol: one instant of any network, at any depth. Read the tick once, seed NOW from inputs keyed by the network's own IN ports, run the schedule, harvest the OUT ports, and queue every change in the caller's draft. The STORE is untouched; the close is not part of it.
 
 **schedule:**    
-The derived run order, the Wrath of Kahn: start from the boundary's IN ports and repeatedly take the first entry whose IN ports are all available. A list of entries (index . node); the index is the address component the run threads down. No ready entry while entries remain: an unbroken loop in the declared wiring, rejected.
+The derived run order, the Wrath of Kahn: start from the boundary's IN ports and repeatedly take the first entry whose IN ports are all available. A list of entries (index . node); the index is the node's place among the declared nodes, not its place in the run, and it is the address component the run threads down. No ready entry while entries remain: an unbroken loop in the declared wiring, rejected.
 
 **step:**    
-One instant of a network, one call to step-network: seed NOW from the boundary's inputs, run the schedule, harvest the boundary's OUT ports, and close. The close commits the page to the STORE in ONE assignment, or nothing. One call is one tick of the entire tree, toplevel and every subnet.
+One instant of a network, one call to step-network: open the draft, run-instant at the toplevel's address, and close. The close commits the draft to the STORE in ONE assignment, or nothing. One call is one tick of the entire tree, toplevel and every subnet.
 
 **STORE:**    
-The program's one mutable root: three hashes keyed by path (INSTANCES and TICKS in Study No. 3, IDENTITY-TOKENS joins in Study No. 4); INSTANCES (path -> (name -> value), the last value each wire carried, and each local a leaf keeps at the leaf's own address), TICKS (path -> count, one instance's clock), IDENTITY-TOKENS (path -> identity-token, the record each instance was issued against). Written only by the close, once per step, or nothing. Frozen while the instant runs; whole forever once written; a value, diffable, serializable.
+The program's one mutable root: two hashes keyed by address; INSTANCES (address -> (name -> value), the last value each wire carried, and each local a leaf keeps at the leaf's own address), TICKS (address -> count, one instance's clock). Written only by the close, once per step, or nothing. Frozen while the instant runs; whole forever once written; a value, diffable, serializable.
 
 **stream:**    
 Lustre's infinite sequence of values over time; a node transforms streams into streams, though these files always handle one instant at a time.
 
 **subnet:**    
-The record of a placement: a node whose net holds a made network, run whole inside the parent's instant. Its ports are the network's own names, or aliases given position for position: the parent wires the alias, the network keeps its own names. The child keeps its own slots, its own tick, its own past.
+The record of a placement: a node whose net holds a made network, run whole inside the parent's instant. Its ports are the network's own names, or aliases given position for position: the parent wires the alias, the network keeps its own names. The child keeps its own slots, its own tick, its own past, at its own address: the parent's address with the subnet's index appended.
 
 **synchronous hypothesis:**    
 The assumption that within one instant all outputs are computed instantaneously. A node's outputs can depend ONLY on values already in the present instant (NOW).
@@ -367,7 +379,7 @@ The assumption that within one instant all outputs are computed instantaneously.
 One discrete time-step.
 
 **wire:**    
-A named channel in a network: the name it carries, and every port that reads and writes it. Writers and readers are (node . port) pairs, or the boundary; a name nobody writes is a wire with no writers, and the checks find it.
+A named channel in a network: the name it carries, and every port that reads and writes it. Writers and readers are (node . port) pairs, or the boundary; a name nobody writes is a wire with no writers, and the schedule finds it: its reader is never ready.
 
 
 --- 
@@ -398,4 +410,3 @@ You should have received a copy of the GNU General Public License along with tem
 ````
 
 ---
-

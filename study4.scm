@@ -478,23 +478,22 @@
                    (page-add-entry! page path)))
 	)
     (hash-for-each (lambda (name value)
-                     (hash-set! entry name value))
-                   now)))
+                     (hash-set! entry name value)
+		     ) now)
+    ))
 
 
 ;; ----------------------------------------------------------------------------- remember-locals!
-;; queue the leaf's locals in its own page entry.  a leaf without
-;; locals queues nothing: it is not an instance
 ;;
 (define (remember-locals! page address locals vals)
 
-  (unless (null? locals)
-    (let ((entry (or (get-page-entry page address)
-                     (page-add-entry! page address))))
-      (for-each (lambda (name value)
-                  (hash-set! entry name value))
-                locals vals)))
-  ) 
+  (let ((entry (or (get-page-entry page address)
+                   (page-add-entry! page address)))
+	)
+    (for-each (lambda (name value)
+                (hash-set! entry name value)
+		) locals vals)
+    ))
 
 
 ;; ------------------------------------------------------------------------- close!
@@ -532,26 +531,12 @@
     (coda:raise-error 'STORE4 "reset-store!: a step is running; no reset during an instant"))
 
   (if name
-      (set! STORE (make-store (drop-paths (store-instances STORE) name)
-                              (drop-paths (store-ticks     STORE) name)))
+      (set! STORE (make-store (coda:drop-paths-by-name (store-instances STORE) name)
+                              (coda:drop-paths-by-name (store-ticks     STORE) name)))
       (set! STORE (fresh-store))
       )
   )
 
-
-;; ------------------------------------------------------------------------- drop-paths
-;; a new table, but without paths that begin with, "name"
-;; all paths begin with their toplevel name, so: one name = one tree
-;;
-(define (drop-paths table name)
-
-  (let ((out (make-hash-table 200))
-	)
-    (hash-for-each (lambda (path value)
-                     (unless (eq? (car path) name)
-                       (hash-set! out path value)))
-                   table)
-    out))
 
 
 ;; ------------------------------------------------------------------------- stepping?
